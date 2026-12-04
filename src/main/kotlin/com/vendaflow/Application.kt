@@ -63,12 +63,20 @@ fun Application.configureApp() {
                 val query = call.request.queryParameters["q"] ?: ""
                 val status = call.request.queryParameters["status"] ?: "Todos"
                 val sort = call.request.queryParameters["sort"] ?: "recentes"
-                call.respond(Database.listar(query, status, sort))
+                val (paginacao, erroPaginacao) = Paginacao.parse(
+                    call.request.queryParameters["page"],
+                    call.request.queryParameters["limit"]
+                )
+                if (erroPaginacao != null) {
+                    call.respond(HttpStatusCode.BadRequest, ErroResposta(erroPaginacao))
+                    return@get
+                }
+                call.respond(Database.listar(query, status, sort, paginacao))
             }
 
             post("/registros") {
                 val input = call.receive<RegistroInput>()
-                val erro = validarInput(input)
+                val erro = Validacao.validar(input)
                 if (erro != null) {
                     call.respond(HttpStatusCode.BadRequest, ErroResposta(erro))
                     return@post
@@ -84,7 +92,7 @@ fun Application.configureApp() {
                     return@put
                 }
                 val input = call.receive<RegistroInput>()
-                val erro = validarInput(input)
+                val erro = Validacao.validar(input)
                 if (erro != null) {
                     call.respond(HttpStatusCode.BadRequest, ErroResposta(erro))
                     return@put
@@ -121,23 +129,39 @@ fun Application.configureApp() {
             }
 
             post("/restaurar-exemplos") {
+                // APAGA todos os registros e recria os exemplos. Sem ADMIN_TOKEN
+                // configurado, o comportamento antigo é mantido (qualquer um
+                // pode chamar), mas um warning é registrado. Com ADMIN_TOKEN,
+                // só quem enviar o header X-Admin-Token correto pode chamar;
+                // sem token -> 401, token errado -> 403, e nada é apagado.
+                // O frontend (botão "Restaurar Dados Exemplo") chama sem
+                // token, então com ADMIN_TOKEN configurado ele passa a
+                // receber 401/403 e mostrar a mensagem de erro — ver README.
+                val adminToken = System.getenv("ADMIN_TOKEN")?.takeIf { it.isNotBlank() }
+                if (adminToken != null) {
+                    val fornecido = call.request.header("X-Admin-Token")
+                    if (fornecido == null) {
+                        call.respond(
+                            HttpStatusCode.Unauthorized,
+                            ErroResposta("Autenticação necessária para restaurar os exemplos.")
+                        )
+                        return@post
+                    }
+                    if (fornecido != adminToken) {
+                        call.respond(
+                            HttpStatusCode.Forbidden,
+                            ErroResposta("Token de administrador inválido.")
+                        )
+                        return@post
+                    }
+                } else {
+                    call.application.environment.log.warn(
+                        "ADMIN_TOKEN não configurado: POST /api/restaurar-exemplos está desprotegido e apaga todos os registros."
+                    )
+                }
                 Database.restaurarExemplos()
                 call.respond(HttpStatusCode.OK, mapOf("ok" to true))
             }
         }
     }
-}
-
-private val emailRegex = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
-
-private fun validarInput(input: RegistroInput): String? {
-    if (input.nome.isBlank()) return "O nome é obrigatório."
-    if (input.nome.length > 120) return "O nome deve ter no máximo 120 caracteres."
-    if (!emailRegex.matches(input.email.trim()) || input.email.length > 160) return "Informe um e-mail válido."
-    if (input.telefone.isBlank()) return "O telefone é obrigatório."
-    if (input.telefone.length > 30) return "O telefone deve ter no máximo 30 caracteres."
-    if (!input.valor.isFinite() || input.valor < 0) return "O valor não pode ser negativo."
-    if (input.valor > 1_000_000_000) return "Valor muito alto."
-    if (input.status !in Database.validStatuses) return "Status inválido."
-    return null
 }

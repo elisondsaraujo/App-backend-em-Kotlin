@@ -22,6 +22,14 @@ dependencies {
 
     implementation("org.xerial:sqlite-jdbc:3.54.1.0")
     implementation("org.slf4j:slf4j-simple:2.0.17")
+
+    testImplementation(kotlin("test"))
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.3")
+    testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.3")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 application {

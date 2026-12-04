@@ -100,6 +100,10 @@ object Database {
                     )
                     """.trimIndent()
                 )
+                // Índices idempotentes para os filtros/ordenação usados por
+                // listar(): filtro por status e ordenação por created_at.
+                st.execute("CREATE INDEX IF NOT EXISTS idx_registros_status ON registros(status)")
+                st.execute("CREATE INDEX IF NOT EXISTS idx_registros_created_at ON registros(created_at)")
             }
 
             val alreadySeeded = conn.prepareStatement("SELECT value FROM app_meta WHERE key = 'seeded'").use { ps ->
@@ -156,9 +160,20 @@ object Database {
         }
     }
 
-    fun listar(query: String, status: String, sort: String): List<RegistroVenda> = withConnection { conn ->
+    /**
+     * Lista registros com os filtros de antes. Quando [paginacao] é null
+     * (exportação de CSV), retorna todos, como antes. Quando informada,
+     * aplica LIMIT/OFFSET — os valores de LIMIT/OFFSET são inteiros já
+     * validados por [Paginacao.parse], nunca texto do usuário.
+     */
+    fun listar(
+        query: String,
+        status: String,
+        sort: String,
+        paginacao: Paginacao? = null
+    ): List<RegistroVenda> = withConnection { conn ->
         val sql = StringBuilder("SELECT $COLS FROM registros WHERE 1=1")
-        val params = mutableListOf<String>()
+        val params = mutableListOf<Any>()
 
         if (query.isNotBlank()) {
             sql.append(" AND (LOWER(nome) LIKE ? OR LOWER(email) LIKE ? OR LOWER(telefone) LIKE ?)")
@@ -181,8 +196,19 @@ object Database {
         }
         sql.append(" ORDER BY $orderClause")
 
+        if (paginacao != null) {
+            sql.append(" LIMIT ? OFFSET ?")
+            params.add(paginacao.limit)
+            params.add(paginacao.offset)
+        }
+
         conn.prepareStatement(sql.toString()).use { ps ->
-            params.forEachIndexed { idx, value -> ps.setString(idx + 1, value) }
+            params.forEachIndexed { idx, value ->
+                when (value) {
+                    is Int -> ps.setInt(idx + 1, value)
+                    else -> ps.setString(idx + 1, value.toString())
+                }
+            }
             ps.executeQuery().use { rs ->
                 val list = mutableListOf<RegistroVenda>()
                 while (rs.next()) {
@@ -313,10 +339,8 @@ object Database {
         val todos = listar(query = "", status = "Todos", sort = "recentes")
         val sdf = SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR"))
 
-        fun csvCell(value: String): String = "\"${value.replace("\"", "\"\"")}\""
-
         val header = listOf("ID", "Nome", "E-mail", "Telefone", "Valor (R$)", "Status", "Data de Cadastro")
-            .joinToString(";") { csvCell(it) }
+            .joinToString(";") { CsvUtils.cell(it) }
 
         val rows = todos.joinToString("\r\n") { r ->
             val valorFormatado = String.format(Locale("pt", "BR"), "%.2f", r.valor)
@@ -328,7 +352,7 @@ object Database {
                 valorFormatado,
                 r.status,
                 sdf.format(Date(r.createdAt))
-            ).joinToString(";") { csvCell(it) }
+            ).joinToString(";") { CsvUtils.cell(it) }
         }
 
         val csvString = "$header\r\n$rows"
