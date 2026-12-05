@@ -1522,6 +1522,10 @@
 
     // Inicialização: o OAuth devolve o token no hash da URL (#token=...).
     // Lê, guarda e limpa a URL; senão, valida o token salvo, se houver.
+    // O callback também pode devolver um erro no hash
+    // (#erro=conta-outro-login&provedor=...), quando o e-mail já tem
+    // conta com outro método de login: mostra a tela de login com a
+    // mensagem, sem emitir sessão.
     async function initAuth() {
       await carregarAuthConfig();
       const hash = window.location.hash || "";
@@ -1529,6 +1533,19 @@
       if (match) {
         setToken(decodeURIComponent(match[1]));
         history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      const erroMatch = hash.match(/[#&]erro=([^&]+)/);
+      if (erroMatch && decodeURIComponent(erroMatch[1]) === "conta-outro-login") {
+        const provedorMatch = hash.match(/[#&]provedor=([^&]+)/);
+        const provedor = provedorMatch ? decodeURIComponent(provedorMatch[1]) : "";
+        const msg = provedor === "google" ? "Este e-mail já está cadastrado com o Google. Entre com o Google."
+          : provedor === "apple" ? "Este e-mail já está cadastrado com a Apple. Entre com a Apple."
+          : provedor === "email" ? "Este e-mail já está cadastrado com e-mail e senha. Entre com e-mail e senha."
+          : "Este e-mail já tem uma conta com outro login. Entre com o método original.";
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+        mostrarLogin();
+        mostrarErroLogin(msg);
+        return;
       }
       if (!getToken()) {
         mostrarLogin();

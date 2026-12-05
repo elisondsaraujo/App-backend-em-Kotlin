@@ -209,18 +209,39 @@ object Database {
     }
 
     /**
+     * Resultado de [criarOuBuscarUsuarioOAuth]: ou o id do usuário
+     * (login normal ou criação), ou o conflito de vinculação.
+     */
+    sealed interface ResultadoOAuth {
+        data class Ok(val usuarioId: Long) : ResultadoOAuth
+
+        /** O e-mail já pertence a uma conta de outro login. */
+        data class EmailDeOutroProvedor(val providerExistente: String) : ResultadoOAuth
+    }
+
+    /**
      * Localiza ou cria um usuário de OAuth (Google/Apple).
-     * Primeiro por provider+provider_id; se não existir, por e-mail
-     * (o e-mail vindo do Google/Apple é confiável, então vincular pelo
-     * e-mail evita duplicar a conta de quem já se cadastrou por e-mail).
-     * Retorna o id do usuário.
+     *
+     * Regra estrita de vinculação: uma conta OAuth NUNCA é vinculada
+     * automaticamente a uma conta existente só porque o e-mail é o
+     * mesmo — nem mesmo quando o e-mail vem verificado do provedor.
+     * Vincular sem confirmação permitiria que um login social tomasse
+     * conta de uma conta criada por outro método.
+     *
+     * - (provider, provider_id) já existe → devolve o id (login normal
+     *   de quem já usou aquele provedor).
+     * - E-mail existe com outro provider (ou com o mesmo provider mas
+     *   outro provider_id, isto é, outra identidade do provedor) →
+     *   [ResultadoOAuth.EmailDeOutroProvedor]; nada é criado nem
+     *   vinculado, e nenhuma sessão deve ser emitida.
+     * - E-mail não existe → cria o usuário OAuth como antes.
      */
     fun criarOuBuscarUsuarioOAuth(
         provider: String,
         providerId: String,
         email: String,
         emailVerificado: Boolean
-    ): Long = withConnection { conn ->
+    ): ResultadoOAuth = withConnection { conn ->
         val porProvider = conn.prepareStatement(
             "SELECT id FROM usuarios WHERE provider = ? AND provider_id = ?"
         ).use { ps ->
@@ -228,9 +249,11 @@ object Database {
             ps.setString(2, providerId)
             ps.executeQuery().use { rs -> if (rs.next()) rs.getLong("id") else null }
         }
-        if (porProvider != null) return@withConnection porProvider
+        if (porProvider != null) return@withConnection ResultadoOAuth.Ok(porProvider)
         val porEmail = buscarUsuarioPorEmail(email)
-        if (porEmail != null) return@withConnection porEmail.id
+        if (porEmail != null) {
+            return@withConnection ResultadoOAuth.EmailDeOutroProvedor(porEmail.provider)
+        }
         val sql = "INSERT INTO usuarios (email, senha_hash, provider, provider_id, email_verificado, created_at) " +
             "VALUES (?, NULL, ?, ?, ?, ?)"
         conn.prepareStatement(sql).use { ps ->
@@ -241,12 +264,13 @@ object Database {
             ps.setLong(5, System.currentTimeMillis())
             ps.executeUpdate()
         }
-        conn.createStatement().use { st ->
+        val novoId = conn.createStatement().use { st ->
             st.executeQuery("SELECT last_insert_rowid()").use { rs ->
                 rs.next()
                 rs.getLong(1)
             }
         }
+        ResultadoOAuth.Ok(novoId)
     }
 
     fun buscarUsuarioPorEmail(email: String): Usuario? = withConnection { conn ->
