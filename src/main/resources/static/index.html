@@ -1434,8 +1434,11 @@
         }
       } catch (err) {
         // 403 = e-mail não confirmado: vai para a tela de código.
+        // A mensagem vem do servidor: no caso normal é "Confirme seu
+        // e-mail com o código enviado."; se o reenvio falhou, avisa que
+        // o código não foi enviado.
         if (err.status === 403) {
-          showToast("Confirme seu e-mail com o código enviado.");
+          showToast(err.message || "Confirme seu e-mail com o código enviado.");
           mostrarVerify(email);
           return;
         }

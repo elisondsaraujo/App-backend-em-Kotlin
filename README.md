@@ -75,15 +75,22 @@ texto claro (só o hash SHA-256). As rotas `/api/auth/*` têm rate limit de
 | --- | --- | --- |
 | `RESEND_API_KEY` | Para enviar e-mail de verdade | Chave da API do [Resend](https://resend.com) para o código de verificação |
 | `RESEND_FROM` | Não (padrão `Vendi <onboarding@resend.dev>`) | Remetente do e-mail de verificação |
+| `DEV_MOSTRAR_CODIGO` | Não (padrão: desligado) | Teste local: `true` mostra o código de verificação no log do servidor quando o e-mail não está configurado. Nunca ative em produção. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Para o login com Google | Credenciais OAuth do Google Cloud |
 | `APPLE_CLIENT_ID` | Para o login com Apple | Service ID do Sign in with Apple |
 | `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | Para o login com Apple | Team ID, Key ID e o conteúdo PEM da chave `.p8` (aceita `\n` escapado) |
 
 Sem `RESEND_API_KEY`, o envio fica em **modo dev**: o código de
-verificação é registrado no log do servidor com o aviso
-`EMAIL NÃO CONFIGURADO — modo dev`. O código nunca vai na resposta da
-API. **Nunca use o modo dev em produção.** Sem as chaves do Google/Apple,
-os endpoints respondem 501 e o frontend desabilita os botões ("em breve").
+verificação é gerado e salvo, mas **não é registrado no log** — só um
+aviso genérico (`EMAIL NÃO CONFIGURADO — modo dev`). O código nunca vai
+na resposta da API. Para teste local, defina
+`DEV_MOSTRAR_CODIGO=true` e o código passa a aparecer no log do
+servidor. **Nunca use o modo dev em produção e nunca ative
+`DEV_MOSTRAR_CODIGO` em produção.** Enquanto o Resend não estiver
+configurado, dá para ligar a flag temporariamente no Railway e pegar o
+código no log (ele expira em 10 minutos) — desligue-a assim que o
+e-mail passar a funcionar. Sem as chaves do Google/Apple, os endpoints
+respondem 501 e o frontend desabilita os botões ("em breve").
 
 SMTP não foi implementado (o projeto não tem javax.mail e a preferência é
 não baixar libs novas); use o Resend para enviar os códigos.
@@ -131,10 +138,10 @@ RS256 com as chaves públicas da Apple, `iss`, `aud` e `exp`).
 | GET | `/health` | Healthcheck |
 | GET | `/` | Frontend (index.html) |
 | GET | `/api/auth/config` | Diz se Google, Apple e e-mail estão configurados |
-| POST | `/api/auth/registrar` | Cria conta com e-mail + senha e envia o código (201) |
+| POST | `/api/auth/registrar` | Cria conta com e-mail + senha e envia o código (201). Se o envio do código falhar, responde 502 — a conta fica salva e uma nova tentativa reenvia o código |
 | POST | `/api/auth/verificar` | Confirma o código de 6 dígitos e devolve a sessão |
-| POST | `/api/auth/login` | Entra com e-mail + senha (403 se o e-mail não foi confirmado) |
-| POST | `/api/auth/reenviar-codigo` | Envia um novo código (mín. 60s entre envios) |
+| POST | `/api/auth/login` | Entra com e-mail + senha (403 se o e-mail não foi confirmado; se o reenvio do código falhar, o 403 avisa) |
+| POST | `/api/auth/reenviar-codigo` | Envia um novo código (mín. 60s entre envios; 502 se o envio falhar) |
 | POST | `/api/auth/logout` | Revoga a sessão atual (exige login) |
 | GET | `/api/auth/eu` | Dados do usuário logado (exige login) |
 | GET | `/api/auth/google` | Inicia o login com Google (501 sem credenciais) |

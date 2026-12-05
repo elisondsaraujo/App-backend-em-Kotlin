@@ -118,6 +118,28 @@ private fun gerarEEnviarCodigo(email: String): EnvioEmail.Resultado {
     return EnvioEmail.enviarCodigo(email, codigo)
 }
 
+/** Mensagem devolvida ao cliente quando o envio do código falha. O
+ *  detalhe do Resend vai só para o log do servidor (sem o código e sem a
+ *  chave); o cliente recebe só esta mensagem genérica. */
+private const val FALHA_ENVIO_CODIGO_MSG =
+    "Não foi possível enviar o código de verificação. Tente novamente em alguns minutos."
+
+/**
+ * Registra no log do servidor a falha no envio do código (só o motivo do
+ * Resend — sem o código e sem a chave) e devolve a falha, ou null quando
+ * o envio não falhou. Quem chama decide o status HTTP da resposta.
+ */
+private fun ApplicationCall.falhaEnvioCodigo(
+    email: String,
+    resultado: EnvioEmail.Resultado
+): EnvioEmail.Resultado.Falha? {
+    val falha = resultado as? EnvioEmail.Resultado.Falha ?: return null
+    application.environment.log.warn(
+        "Falha ao enviar código de verificação para $email: ${falha.motivo}"
+    )
+    return falha
+}
+
 fun Application.configureApp() {
     install(ContentNegotiation) {
         json(Json {
@@ -194,6 +216,10 @@ fun Application.configureApp() {
                         }
                         // Cadastro incompleto: reenvia o código em vez de duplicar.
                         val resultado = gerarEEnviarCodigo(email)
+                        if (call.falhaEnvioCodigo(email, resultado) != null) {
+                            call.respond(HttpStatusCode.BadGateway, ErroResposta(FALHA_ENVIO_CODIGO_MSG))
+                            return@post
+                        }
                         call.respond(
                             HttpStatusCode.OK,
                             MensagemResposta(
@@ -206,6 +232,12 @@ fun Application.configureApp() {
                     }
                     Database.criarUsuarioEmail(email, Senhas.hash(req.senha))
                     val resultado = gerarEEnviarCodigo(email)
+                    if (call.falhaEnvioCodigo(email, resultado) != null) {
+                        // A conta e o código já salvos continuam válidos: uma
+                        // nova tentativa de cadastro reenvia o código.
+                        call.respond(HttpStatusCode.BadGateway, ErroResposta(FALHA_ENVIO_CODIGO_MSG))
+                        return@post
+                    }
                     call.respond(
                         HttpStatusCode.Created,
                         MensagemResposta(
@@ -265,16 +297,25 @@ fun Application.configureApp() {
                     }
                     if (!usuario.emailVerificado) {
                         // Reenvia o código (respeitando o intervalo de 60s)
-                        // e pede a confirmação do e-mail.
+                        // e pede a confirmação do e-mail. Se o reenvio
+                        // falhar, a mensagem não pode afirmar que o código
+                        // foi enviado.
                         val codigoSalvo = Database.buscarCodigo(email)
+                        var falhaEnvio = false
                         if (codigoSalvo == null ||
                             System.currentTimeMillis() - codigoSalvo.createdAt >= REENVIO_INTERVALO_MS
                         ) {
-                            gerarEEnviarCodigo(email)
+                            falhaEnvio = call.falhaEnvioCodigo(email, gerarEEnviarCodigo(email)) != null
                         }
                         call.respond(
                             HttpStatusCode.Forbidden,
-                            ErroResposta("Confirme seu e-mail com o código enviado.")
+                            ErroResposta(
+                                if (falhaEnvio) {
+                                    "Confirme seu e-mail. Não foi possível enviar o código agora — tente reenviar em alguns minutos."
+                                } else {
+                                    "Confirme seu e-mail com o código enviado."
+                                }
+                            )
                         )
                         return@post
                     }
@@ -303,7 +344,19 @@ fun Application.configureApp() {
                         )
                         return@post
                     }
-                    gerarEEnviarCodigo(email)
+                    // Dilema resolvido a favor de avisar a falha: a resposta
+                    // genérica existe para não revelar se o e-mail tem
+                    // cadastro pendente, mas quem chama esta rota já está na
+                    // tela de verificação — que só é alcançada após um
+                    // cadastro/login com conta pendente — e o próprio
+                    // registrar já revela a pendência ("Você já tinha um
+                    // cadastro pendente."). Avisar a falha, portanto, não
+                    // revela nada novo; não avisar deixaria o usuário
+                    // esperando um código que nunca chega.
+                    if (call.falhaEnvioCodigo(email, gerarEEnviarCodigo(email)) != null) {
+                        call.respond(HttpStatusCode.BadGateway, ErroResposta(FALHA_ENVIO_CODIGO_MSG))
+                        return@post
+                    }
                     call.respond(HttpStatusCode.OK, MensagemResposta(ok = true, mensagem = generico))
                 }
 
