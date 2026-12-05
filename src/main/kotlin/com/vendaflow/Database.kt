@@ -210,13 +210,21 @@ object Database {
 
     /**
      * Resultado de [criarOuBuscarUsuarioOAuth]: ou o id do usuário
-     * (login normal ou criação), ou o conflito de vinculação.
+     * (login normal ou criação), ou o motivo da recusa — sem conta
+     * criada e sem sessão emitida.
      */
     sealed interface ResultadoOAuth {
         data class Ok(val usuarioId: Long) : ResultadoOAuth
 
         /** O e-mail já pertence a uma conta de outro login. */
         data class EmailDeOutroProvedor(val providerExistente: String) : ResultadoOAuth
+
+        /**
+         * O provedor não confirmou o e-mail como verificado e a conta
+         * ainda não existe: criar a conta seria confiar num endereço
+         * que ninguém provou ser do usuário.
+         */
+        data object EmailNaoVerificado : ResultadoOAuth
     }
 
     /**
@@ -229,12 +237,17 @@ object Database {
      * conta de uma conta criada por outro método.
      *
      * - (provider, provider_id) já existe → devolve o id (login normal
-     *   de quem já usou aquele provedor).
+     *   de quem já usou aquele provedor). A identidade já foi provada
+     *   pelo `sub`, então a flag de e-mail verificado não é reavaliada
+     *   aqui — quem já usava o app não é trancado para fora por uma
+     *   mudança posterior no provedor.
      * - E-mail existe com outro provider (ou com o mesmo provider mas
      *   outro provider_id, isto é, outra identidade do provedor) →
      *   [ResultadoOAuth.EmailDeOutroProvedor]; nada é criado nem
      *   vinculado, e nenhuma sessão deve ser emitida.
-     * - E-mail não existe → cria o usuário OAuth como antes.
+     * - E-mail não existe e o provedor não o confirmou como verificado
+     *   → [ResultadoOAuth.EmailNaoVerificado]; nada é criado.
+     * - E-mail não existe e está verificado → cria o usuário OAuth.
      */
     fun criarOuBuscarUsuarioOAuth(
         provider: String,
@@ -254,6 +267,7 @@ object Database {
         if (porEmail != null) {
             return@withConnection ResultadoOAuth.EmailDeOutroProvedor(porEmail.provider)
         }
+        if (!emailVerificado) return@withConnection ResultadoOAuth.EmailNaoVerificado
         val sql = "INSERT INTO usuarios (email, senha_hash, provider, provider_id, email_verificado, created_at) " +
             "VALUES (?, NULL, ?, ?, ?, ?)"
         conn.prepareStatement(sql).use { ps ->
@@ -283,6 +297,21 @@ object Database {
     fun buscarUsuarioPorId(id: Long): Usuario? = withConnection { conn ->
         conn.prepareStatement("SELECT id, email, provider, provider_id, email_verificado, created_at FROM usuarios WHERE id = ?").use { ps ->
             ps.setLong(1, id)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.toUsuario() else null }
+        }
+    }
+
+    /**
+     * Busca o usuário pela identidade estável do provedor
+     * (provider + provider_id, isto é, o `sub`). É a identificação
+     * que não depende do e-mail: a Apple só envia o e-mail no primeiro
+     * login, então um usuário Apple já cadastrado precisa ser
+     * reconhecido só pelo `sub` nos logins seguintes.
+     */
+    fun buscarPorProvider(provider: String, providerId: String): Usuario? = withConnection { conn ->
+        conn.prepareStatement("SELECT id, email, provider, provider_id, email_verificado, created_at FROM usuarios WHERE provider = ? AND provider_id = ?").use { ps ->
+            ps.setString(1, provider)
+            ps.setString(2, providerId)
             ps.executeQuery().use { rs -> if (rs.next()) rs.toUsuario() else null }
         }
     }

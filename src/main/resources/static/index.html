@@ -1522,10 +1522,12 @@
 
     // Inicialização: o OAuth devolve o token no hash da URL (#token=...).
     // Lê, guarda e limpa a URL; senão, valida o token salvo, se houver.
-    // O callback também pode devolver um erro no hash
-    // (#erro=conta-outro-login&provedor=...), quando o e-mail já tem
-    // conta com outro método de login: mostra a tela de login com a
-    // mensagem, sem emitir sessão.
+    // O callback também pode devolver um erro no hash (#erro=...), quando
+    // o login foi recusado sem emitir sessão: mostra a tela de login com
+    // a mensagem. Erros conhecidos: "conta-outro-login" (o e-mail já tem
+    // conta com outro método), "email-nao-verificado" (o Google não
+    // confirmou o e-mail) e "apple-sem-email" (a Apple não informou o
+    // e-mail e não há conta existente).
     async function initAuth() {
       await carregarAuthConfig();
       const hash = window.location.hash || "";
@@ -1535,17 +1537,29 @@
         history.replaceState(null, "", window.location.pathname + window.location.search);
       }
       const erroMatch = hash.match(/[#&]erro=([^&]+)/);
-      if (erroMatch && decodeURIComponent(erroMatch[1]) === "conta-outro-login") {
+      if (erroMatch) {
+        const erro = decodeURIComponent(erroMatch[1]);
         const provedorMatch = hash.match(/[#&]provedor=([^&]+)/);
         const provedor = provedorMatch ? decodeURIComponent(provedorMatch[1]) : "";
-        const msg = provedor === "google" ? "Este e-mail já está cadastrado com o Google. Entre com o Google."
-          : provedor === "apple" ? "Este e-mail já está cadastrado com a Apple. Entre com a Apple."
-          : provedor === "email" ? "Este e-mail já está cadastrado com e-mail e senha. Entre com e-mail e senha."
-          : "Este e-mail já tem uma conta com outro login. Entre com o método original.";
-        history.replaceState(null, "", window.location.pathname + window.location.search);
-        mostrarLogin();
-        mostrarErroLogin(msg);
-        return;
+        let msg = null;
+        if (erro === "conta-outro-login") {
+          msg = provedor === "google" ? "Este e-mail já está cadastrado com o Google. Entre com o Google."
+            : provedor === "apple" ? "Este e-mail já está cadastrado com a Apple. Entre com a Apple."
+            : provedor === "email" ? "Este e-mail já está cadastrado com e-mail e senha. Entre com e-mail e senha."
+            : "Este e-mail já tem uma conta com outro login. Entre com o método original.";
+        } else if (erro === "email-nao-verificado") {
+          msg = provedor === "google"
+            ? "O Google não confirmou este e-mail como verificado. Verifique o e-mail na sua conta Google e tente novamente."
+            : "O provedor não confirmou este e-mail como verificado. Verifique o e-mail na sua conta e tente novamente.";
+        } else if (erro === "apple-sem-email") {
+          msg = "A Apple não informou o e-mail desta conta. Entre com e-mail e senha ou crie uma conta com e-mail e senha.";
+        }
+        if (msg !== null) {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+          mostrarLogin();
+          mostrarErroLogin(msg);
+          return;
+        }
       }
       if (!getToken()) {
         mostrarLogin();
