@@ -34,7 +34,7 @@
       --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
       --shadow-lg: 0 10px 25px -5px rgba(15, 23, 42, 0.12);
       --shadow-tabbar: 0 12px 32px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
-      --tabbar-height: 72px;
+      --tabbar-height: 76px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -48,7 +48,9 @@
       min-height: 100vh;
     }
 
-    /* Floating bottom navigation bar (2026) — pill flutuante com blur */
+    /* Floating bottom navigation bar estilo Instagram (foto 1):
+       pill branca sólida, larga, flutuante, ícones pretos, sem rótulo
+       visível. O item ativo ganha uma pill cinza-clara atrás do ícone. */
     .tabbar {
       position: fixed;
       left: 50%;
@@ -56,50 +58,111 @@
       bottom: calc(16px + env(safe-area-inset-bottom, 0px));
       z-index: 50;
       display: flex;
+      align-items: center;
+      justify-content: space-evenly;
       gap: 4px;
-      width: max-content;
-      max-width: calc(100vw - 24px);
-      padding: 8px;
-      background: rgba(255, 255, 255, 0.86);
-      -webkit-backdrop-filter: blur(20px) saturate(1.4);
-      backdrop-filter: blur(20px) saturate(1.4);
-      border: 1px solid rgba(226, 232, 240, 0.9);
+      width: min(620px, calc(100vw - 32px));
+      min-height: 76px;
+      padding: 10px 18px;
+      background: #ffffff;
+      border: 1px solid #e8e8e8;
       border-radius: 999px;
-      box-shadow: var(--shadow-tabbar);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
     }
 
-    /* Two-Line Menu: linha 1 = ícone, linha 2 = rótulo */
+    /* Ícones somente: o rótulo fica só em aria-label/title (acessibilidade). */
     .nav-btn {
       flex: 1 1 0;
-      min-width: 96px;
+      min-width: 72px;
       min-height: 56px;
       background: transparent;
       border: none;
-      color: var(--text-secondary);
-      padding: 8px 14px 7px;
+      color: #000000;
+      padding: 8px 10px;
       border-radius: 999px;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 3px;
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 1.2;
       cursor: pointer;
-      transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
-      text-align: center;
-      white-space: nowrap;
+      transition: background-color 0.18s ease;
     }
-    .nav-btn svg { width: 22px; height: 22px; flex-shrink: 0; }
-    .nav-btn:hover { background-color: #f1f5f9; color: var(--text-primary); }
+    .nav-btn svg { width: 28px; height: 28px; flex-shrink: 0; }
+    .nav-btn .icon-filled { display: none; }
+    .nav-btn:hover { background-color: #f5f5f5; }
     .nav-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-    .nav-btn.active {
-      background-color: var(--primary);
-      color: #ffffff;
-      box-shadow: 0 6px 16px rgba(79, 70, 229, 0.38);
+    .nav-btn.active { background-color: #ececec; box-shadow: none; }
+    .nav-btn.active .icon-outline { display: none; }
+    .nav-btn.active .icon-filled { display: block; }
+
+    /* Botão flutuante circular estilo foto 2: círculo branco, borda
+       cinza-clara, hambúrguer de DUAS linhas horizontais. Fica no canto
+       inferior direito, ACIMA da tab bar, para não cobri-la. */
+    .fab-menu {
+      position: fixed;
+      right: 20px;
+      bottom: calc(16px + var(--tabbar-height) + 16px + env(safe-area-inset-bottom, 0px));
+      z-index: 55;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #000000;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
-    .nav-btn.active:hover { background-color: var(--primary-hover); }
+    .fab-menu:hover { box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18); }
+    .fab-menu:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .fab-menu svg { width: 26px; height: 26px; }
+    .fab-menu[aria-expanded="true"] { transform: rotate(90deg); }
+
+    /* Two-Line Menu: painel com itens em DUAS LINHAS
+       (linha 1: título em negrito, linha 2: subtítulo em cinza). */
+    .menu-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.28);
+      z-index: 60; display: none;
+    }
+    .menu-backdrop.open { display: block; }
+    .two-line-menu {
+      position: fixed;
+      right: 20px;
+      bottom: calc(16px + var(--tabbar-height) + 16px + 72px + env(safe-area-inset-bottom, 0px));
+      z-index: 65;
+      width: min(360px, calc(100vw - 32px));
+      background: #ffffff;
+      border: 1px solid #e8e8e8;
+      border-radius: 20px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.2);
+      padding: 8px;
+      display: none;
+    }
+    .two-line-menu.open { display: block; animation: fadeIn 0.18s ease; }
+    .two-line-menu .menu-title {
+      font-size: 13px; font-weight: 700; color: var(--text-secondary);
+      text-transform: uppercase; letter-spacing: 0.04em;
+      padding: 10px 14px 6px;
+    }
+    .menu-item {
+      width: 100%;
+      display: flex; align-items: center; gap: 12px;
+      text-align: left;
+      background: transparent; border: none; cursor: pointer;
+      padding: 12px 14px; border-radius: 14px;
+      color: var(--text-primary);
+    }
+    .menu-item:hover { background: #f5f5f5; }
+    .menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .menu-item svg { width: 22px; height: 22px; flex-shrink: 0; color: var(--text-secondary); }
+    .menu-item .menu-lines { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .menu-item .menu-line-1 { font-size: 15px; font-weight: 700; line-height: 1.3; }
+    .menu-item .menu-line-2 { font-size: 13px; color: var(--text-muted); line-height: 1.35; }
+    .menu-item.danger .menu-line-1 { color: var(--danger); }
+    .menu-item.danger svg { color: var(--danger); }
 
     .brand-icon {
       width: 38px; height: 38px;
@@ -274,7 +337,7 @@
     .modal p { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 
-    .toast-container { position: fixed; bottom: calc(var(--tabbar-height) + 36px + env(safe-area-inset-bottom, 0px)); right: 24px; z-index: 80; display: flex; flex-direction: column; gap: 10px; }
+    .toast-container { position: fixed; bottom: calc(var(--tabbar-height) + 108px + env(safe-area-inset-bottom, 0px)); right: 24px; z-index: 80; display: flex; flex-direction: column; gap: 10px; }
     .toast {
       background: var(--bg-dark); color: #fff; padding: 12px 18px;
       border-radius: 10px; font-size: 14px; font-weight: 500;
@@ -292,7 +355,9 @@
       .content { padding: 20px 16px calc(var(--tabbar-height) + 48px); }
       .tabbar { width: calc(100vw - 24px); }
       .nav-btn { min-width: 0; padding: 8px 6px 7px; }
-      .toast-container { right: 16px; left: 16px; bottom: calc(var(--tabbar-height) + 28px + env(safe-area-inset-bottom, 0px)); }
+      .toast-container { right: 16px; left: 16px; bottom: calc(var(--tabbar-height) + 100px + env(safe-area-inset-bottom, 0px)); }
+      .fab-menu { right: 16px; width: 56px; height: 56px; }
+      .two-line-menu { right: 16px; bottom: calc(16px + var(--tabbar-height) + 16px + 68px + env(safe-area-inset-bottom, 0px)); }
       .toast { width: 100%; }
     }
     @media (max-width: 580px) {
@@ -313,8 +378,6 @@
         <h2 class="page-title" id="page-title">Painel Geral</h2>
       </div>
       <div class="topbar-actions">
-        <span class="header-count" title="Registros no banco SQLite">Banco SQLite · <strong id="sidebar-count">0 reg.</strong></span>
-        <button class="btn btn-outline" id="btn-export-csv">Exportar CSV</button>
         <button class="btn btn-primary" id="btn-topbar-new">+ Novo Registro</button>
       </div>
     </header>
@@ -409,7 +472,6 @@
                 <option value="nome-az">Nome (A–Z)</option>
               </select>
             </div>
-            <button class="btn btn-outline btn-sm" id="btn-restore-demo" title="Apaga os registros atuais e restaura os dados de exemplo">Restaurar Dados Exemplo</button>
           </div>
 
           <div class="table-container">
@@ -486,21 +548,57 @@
     </main>
   </div>
 
-  <!-- Floating bottom navigation bar: Two-Line Menu (ícone + rótulo) -->
+  <!-- Floating bottom navigation bar estilo Instagram (foto 1):
+       pill branca, ícones pretos somente, ativo com pill cinza-clara
+       e ícone preenchido. Rótulo só em aria-label/title. -->
   <nav class="tabbar" aria-label="Navegação principal">
-    <button class="nav-btn active" data-view="dashboard" aria-label="Painel Geral">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-      <span>Painel Geral</span>
+    <button class="nav-btn active" data-view="dashboard" aria-label="Painel Geral" title="Painel Geral">
+      <svg class="icon-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 3l9 6.5V20a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20z"/><path d="M9 21.5v-7h6v7"/></svg>
+      <svg class="icon-filled" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2.8 2.6 10.2v10.3c0 .8.7 1.5 1.5 1.5h5v-6.2h5.8V22h5c.8 0 1.5-.7 1.5-1.5V10.2L12 2.8z"/></svg>
     </button>
-    <button class="nav-btn" data-view="records" aria-label="Clientes e Vendas">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <span>Clientes e Vendas</span>
+    <button class="nav-btn" data-view="records" aria-label="Clientes e Vendas" title="Clientes e Vendas">
+      <svg class="icon-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <svg class="icon-filled" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M9 11.5a3.5 3.5 0 1 0-3.5-3.5A3.5 3.5 0 0 0 9 11.5zM17.5 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zM2 20.5v-1c0-3.1 3.1-5 7-5s7 1.9 7 5v1H2zm15.6 0v-1c0-1.8-.9-3.3-2.3-4.3.4-.1.9-.2 1.4-.2 3.1 0 5.8 1.7 5.8 4.2v1.3h-4.9z"/></svg>
     </button>
-    <button class="nav-btn" data-view="form" aria-label="Novo Cadastro">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
-      <span>Novo Cadastro</span>
+    <button class="nav-btn" data-view="form" aria-label="Novo Cadastro" title="Novo Cadastro">
+      <svg class="icon-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+      <svg class="icon-filled" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 8v8M8 12h8" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>
     </button>
   </nav>
+
+  <!-- Botão flutuante circular estilo foto 2: hambúrguer de DUAS linhas.
+       Abre o Two-Line Menu (painel com itens em duas linhas). -->
+  <button class="fab-menu" id="fab-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="two-line-menu" title="Menu">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/></svg>
+  </button>
+
+  <div class="menu-backdrop" id="menu-backdrop"></div>
+
+  <!-- Two-Line Menu: cada item em DUAS LINHAS (título + subtítulo). -->
+  <div class="two-line-menu" id="two-line-menu" role="menu" aria-label="Opções">
+    <div class="menu-title">Opções</div>
+    <button class="menu-item" id="btn-export-csv" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Exportar CSV</span>
+        <span class="menu-line-2">Baixar todos os registros em planilha</span>
+      </span>
+    </button>
+    <button class="menu-item danger" id="btn-restore-demo" role="menuitem" title="Apaga os registros atuais e restaura os dados de exemplo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Restaurar Dados Exemplo</span>
+        <span class="menu-line-2">Apaga os registros atuais e volta os exemplos</span>
+      </span>
+    </button>
+    <div class="menu-item" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Banco SQLite</span>
+        <span class="menu-line-2"><strong id="sidebar-count">0 reg.</strong> no banco</span>
+      </span>
+    </div>
+  </div>
 
   <!-- Modal Exclusão -->
   <div class="modal-backdrop" id="delete-modal">
@@ -948,7 +1046,40 @@
       } catch (err) {
         showToast(err.message, true);
       }
+      // Restaurar executa primeiro e só depois fecha o menu.
+      closeMenu();
     });
+
+    // Two-Line Menu (botão circular com hambúrguer de duas linhas):
+    // abre/fecha, fecha ao tocar fora, ao apertar Esc e ao escolher um item.
+    const fabMenu = document.getElementById("fab-menu");
+    const twoLineMenu = document.getElementById("two-line-menu");
+    const menuBackdrop = document.getElementById("menu-backdrop");
+
+    function openMenu() {
+      twoLineMenu.classList.add("open");
+      menuBackdrop.classList.add("open");
+      fabMenu.setAttribute("aria-expanded", "true");
+      fabMenu.setAttribute("aria-label", "Fechar menu");
+    }
+    function closeMenu() {
+      twoLineMenu.classList.remove("open");
+      menuBackdrop.classList.remove("open");
+      fabMenu.setAttribute("aria-expanded", "false");
+      fabMenu.setAttribute("aria-label", "Abrir menu");
+    }
+    function toggleMenu() {
+      if (twoLineMenu.classList.contains("open")) closeMenu();
+      else openMenu();
+    }
+
+    fabMenu.addEventListener("click", toggleMenu);
+    menuBackdrop.addEventListener("click", closeMenu);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeMenu();
+    });
+    // Exportar fecha o menu ao escolher o item (o download já foi iniciado).
+    document.getElementById("btn-export-csv").addEventListener("click", closeMenu);
 
 
     loadDashboard();
