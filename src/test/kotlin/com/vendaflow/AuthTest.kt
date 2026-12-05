@@ -259,6 +259,100 @@ class AuthTest {
         assertEquals("/#erro=conta-outro-login", urlErroVinculacao(""))
     }
 
+    @Test
+    fun `urlErroAuth monta erro com provedor e descarta valor desconhecido`() {
+        assertEquals("/#erro=email-nao-verificado&provedor=google", urlErroAuth("email-nao-verificado", "google"))
+        assertEquals("/#erro=apple-sem-email", urlErroAuth("apple-sem-email", ""))
+        assertEquals("/#erro=apple-sem-email", urlErroAuth("apple-sem-email", "outro"))
+    }
+
+    // ------------------------- Correções da auditoria -------------------------
+
+    @Test
+    fun `buscarPorProvider encontra por sub e nao confunde provedores`() {
+        val email = emailUnico("apple-sub")
+        val id = (Database.criarOuBuscarUsuarioOAuth("apple", "sub-apple-9", email, true) as Database.ResultadoOAuth.Ok).usuarioId
+        val achado = Database.buscarPorProvider("apple", "sub-apple-9")
+        assertNotNull(achado)
+        assertEquals(id, achado.id)
+        assertEquals(email, achado.email)
+        assertNull(Database.buscarPorProvider("apple", "sub-que-nao-existe"))
+        assertNull(Database.buscarPorProvider("google", "sub-apple-9"))
+    }
+
+    @Test
+    fun `Apple - usuario existente por sub entra sem e-mail`() {
+        // Simula o que o callback faz: a Apple só envia o e-mail no
+        // primeiro login, então nos seguintes o usuário é reconhecido
+        // só pelo `sub` — sem precisar do e-mail para emitir a sessão.
+        val email = emailUnico("apple-sem-email")
+        val id = (Database.criarOuBuscarUsuarioOAuth("apple", "sub-apple-1", email, true) as Database.ResultadoOAuth.Ok).usuarioId
+        val existente = Database.buscarPorProvider("apple", "sub-apple-1")
+        assertNotNull(existente)
+        assertEquals(id, existente.id)
+        val token = Database.criarSessao(existente.id)
+        assertNotNull(Database.buscarSessao(token))
+    }
+
+    @Test
+    fun `Google - criacao com e-mail nao verificado e recusada`() {
+        val email = emailUnico("google-nao-verificado")
+        val resultado = Database.criarOuBuscarUsuarioOAuth("google", "sub-nv-1", email, false)
+        assertTrue(resultado is Database.ResultadoOAuth.EmailNaoVerificado)
+        // Nada foi criado: nem usuário, nem sessão para emitir.
+        assertNull(Database.buscarUsuarioPorEmail(email))
+        assertNull(Database.buscarPorProvider("google", "sub-nv-1"))
+    }
+
+    @Test
+    fun `Google - usuario existente entra mesmo com e-mail nao verificado`() {
+        // A identidade já foi provada pelo `sub` quando a conta foi
+        // criada (com e-mail verificado); uma mudança posterior no
+        // provedor não pode trancar quem já usava o app.
+        val email = emailUnico("google-existente-nv")
+        val id = (Database.criarOuBuscarUsuarioOAuth("google", "sub-nv-2", email, true) as Database.ResultadoOAuth.Ok).usuarioId
+        val resultado = Database.criarOuBuscarUsuarioOAuth("google", "sub-nv-2", email, false)
+        assertTrue(resultado is Database.ResultadoOAuth.Ok)
+        assertEquals(id, resultado.usuarioId)
+    }
+
+    @Test
+    fun `ipClienteDoCabecalho usa o ultimo IP do X-Forwarded-For`() {
+        // O Railway acrescenta o IP real ao final; o primeiro pode ser
+        // falsificado pelo cliente.
+        assertEquals("5.6.7.8", ipClienteDoCabecalho("1.2.3.4, 5.6.7.8", "9.9.9.9"))
+        assertEquals("2.2.2.2", ipClienteDoCabecalho("  1.1.1.1 , 2.2.2.2  ", "9.9.9.9"))
+        assertEquals("1.2.3.4", ipClienteDoCabecalho("1.2.3.4", "9.9.9.9"))
+        assertEquals("1.1.1.1", ipClienteDoCabecalho("1.1.1.1,", "9.9.9.9"))
+        assertEquals("9.9.9.9", ipClienteDoCabecalho(null, "9.9.9.9"))
+        assertEquals("9.9.9.9", ipClienteDoCabecalho("", "9.9.9.9"))
+        assertEquals("9.9.9.9", ipClienteDoCabecalho("   ", "9.9.9.9"))
+    }
+
+    @Test
+    fun `state expirado nao usado e expurgado na proxima geracao`() {
+        val antes = OAuthState.tamanho()
+        val expirado = "state-expirado-${System.nanoTime()}"
+        OAuthState.registrarComExpiracao(expirado, System.currentTimeMillis() - 1000)
+        assertEquals(antes + 1, OAuthState.tamanho())
+        assertTrue(OAuthState.contem(expirado))
+        val novo = OAuthState.gerar()
+        // O expirado foi expurgado e só o novo ficou no lugar dele.
+        assertEquals(antes + 1, OAuthState.tamanho())
+        assertFalse(OAuthState.contem(expirado))
+        assertTrue(OAuthState.consumir(novo))
+        assertFalse(OAuthState.consumir(expirado))
+    }
+
+    @Test
+    fun `state valido continua funcionando apos o expurgo`() {
+        val state = OAuthState.gerar()
+        assertTrue(OAuthState.consumir(state))
+        assertFalse(OAuthState.consumir(state))
+        assertFalse(OAuthState.consumir(null))
+        assertFalse(OAuthState.consumir(""))
+    }
+
     // ------------------------- Códigos de verificação (banco) -------------------------
 
     @Test

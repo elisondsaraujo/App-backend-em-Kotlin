@@ -248,6 +248,7 @@ object OAuthState {
     private val estados = java.util.concurrent.ConcurrentHashMap<String, Entrada>()
 
     fun gerar(): String {
+        expurgarExpirados()
         val state = Tokens.gerar()
         estados[state] = Entrada(System.currentTimeMillis() + 10 * 60 * 1000)
         return state
@@ -259,4 +260,27 @@ object OAuthState {
         val entrada = estados.remove(state) ?: return false
         return entrada.expiraEmMs > System.currentTimeMillis()
     }
+
+    /**
+     * Remove os states expirados que nunca foram consumidos. Sem isso
+     * eles ficariam no mapa para sempre: [consumir] só remove o state
+     * que alguém tenta usar, e um state abandonado (login desistido no
+     * meio) nunca seria tocado. Chamado por [gerar] a cada novo state,
+     * então o mapa não cresce além dos logins em andamento.
+     */
+    fun expurgarExpirados() {
+        val agora = System.currentTimeMillis()
+        estados.entries.removeIf { it.value.expiraEmMs <= agora }
+    }
+
+    /** Registra um state com expiração explícita — usado pelos testes. */
+    fun registrarComExpiracao(state: String, expiraEmMs: Long) {
+        estados[state] = Entrada(expiraEmMs)
+    }
+
+    /** Quantos states estão guardados — usado pelos testes. */
+    fun tamanho(): Int = estados.size
+
+    /** Se o state está guardado (válido ou expirado) — usado pelos testes. */
+    fun contem(state: String): Boolean = estados.containsKey(state)
 }

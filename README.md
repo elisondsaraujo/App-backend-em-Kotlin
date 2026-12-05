@@ -63,7 +63,10 @@ Cada usuário só vê os próprios registros — o token vai no header
 Senhas usam PBKDF2-HMAC-SHA256 (210.000 iterações, salt aleatório) e nunca
 são guardadas em texto claro. O token de sessão também não é guardado em
 texto claro (só o hash SHA-256). As rotas `/api/auth/*` têm rate limit de
-10 tentativas por IP+e-mail a cada 15 minutos (429 ao estourar).
+10 tentativas por IP+e-mail a cada 15 minutos (429 ao estourar). Atrás do
+Railway, o IP usado pelo rate limit é o último do `X-Forwarded-For` (o
+que o proxy acrescenta); o primeiro da lista pode ser falsificado pelo
+cliente e por isso não é usado.
 
 > **Atenção:** registros criados antes da autenticação (com `usuario_id`
 > NULL) não aparecem para nenhum usuário depois do login. A produção atual
@@ -145,9 +148,10 @@ RS256 com as chaves públicas da Apple, `iss`, `aud` e `exp`).
 | POST | `/api/auth/logout` | Revoga a sessão atual (exige login) |
 | GET | `/api/auth/eu` | Dados do usuário logado (exige login) |
 | GET | `/api/auth/google` | Inicia o login com Google (501 sem credenciais) |
-| GET | `/api/auth/google/callback` | Callback do Google (cria a sessão e volta com `#token=...`; se o e-mail já tem conta com outro login, volta com `#erro=conta-outro-login&provedor=...` e não emite sessão) |
+| GET | `/api/auth/google/callback` | Callback do Google (cria a sessão e volta com `#token=...`; se o e-mail já tem conta com outro login, volta com `#erro=conta-outro-login&provedor=...` e não emite sessão; se o Google não confirmou o e-mail como verificado e a conta ainda não existe, volta com `#erro=email-nao-verificado&provedor=google` e não cria a conta — usuário já existente entra normalmente) |
 | GET | `/api/auth/apple` | Inicia o login com Apple (501 sem credenciais) |
-| POST | `/api/auth/apple/callback` | Callback da Apple (form_post; cria a sessão e volta com `#token=...`; mesmo erro de vinculação do callback do Google) |
+| POST | `/api/auth/apple/callback` | Callback da Apple (form_post; cria a sessão e volta com `#token=...`; mesmo erro de vinculação do callback do Google; usuário já cadastrado é reconhecido só pelo `sub` e entra mesmo sem e-mail no id_token — a Apple só envia o e-mail no primeiro login; sem conta existente e sem e-mail, volta com `#erro=apple-sem-email` e não cria a conta) |
+| GET | `/favicon.ico` | Ícone do Vendi |
 | GET | `/api/resumo` | Resumo do dashboard (exige login; só os registros do usuário) |
 | GET | `/api/registros` | Lista registros (ver paginação abaixo; exige login) |
 | POST | `/api/registros` | Cria um registro (exige login) |
@@ -166,6 +170,15 @@ A identificação é pelo `sub` validado do provedor; se o e-mail já
 pertence a uma conta de outro método, o callback não emite sessão e
 redireciona para a tela de login com o erro, e o cadastro por e-mail
 responde 409 nomeando o método original.
+
+Login social: o Google só cria conta quando confirma o e-mail como
+verificado (`email_verified=true`); com `false` e sem conta existente,
+o callback recusa e não cria nada — quem já tem conta entra normalmente
+(a identidade já foi provada pelo `sub`). A Apple só envia o e-mail no
+primeiro login, então um usuário Apple já cadastrado é reconhecido só
+pelo `sub` e entra mesmo sem e-mail no id_token; sem conta existente e
+sem e-mail, o callback recusa. O `state` anti-CSRF do OAuth expira em
+10 minutos e os expirados não usados são expurgados a cada novo login.
 
 ### Paginação de GET /api/registros
 

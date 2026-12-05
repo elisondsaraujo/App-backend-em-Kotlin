@@ -92,10 +92,23 @@ private suspend fun ApplicationCall.exigirAuth(): Long? {
     return sessao.usuarioId
 }
 
+/**
+ * IP do cliente para o rate limit, atrás do Railway.
+ *
+ * O Railway (como qualquer proxy) acrescenta o IP real do cliente ao
+ * FINAL do `X-Forwarded-For` — então o último da lista é o confiável.
+ * O primeiro pode ser falsificado: basta o cliente enviar o cabeçalho
+ * com um IP inventado e o limite passaria a contar para o IP falso,
+ * deixando o atacante trocar de IP declarado a cada tentativa. Sem o
+ * cabeçalho, usa o IP da conexão direta.
+ */
+fun ipClienteDoCabecalho(xForwardedFor: String?, remoteHost: String): String =
+    xForwardedFor?.split(",")?.map { it.trim() }?.lastOrNull { it.isNotEmpty() }
+        ?: remoteHost
+
 /** Rate limit de /api/auth: máx. 10 tentativas por IP+e-mail em 15 min. */
 private suspend fun ApplicationCall.limitarAuth(email: String): Boolean {
-    val ip = request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()
-        ?: request.local.remoteHost
+    val ip = ipClienteDoCabecalho(request.headers["X-Forwarded-For"], request.local.remoteHost)
     val chave = "$ip|${email.lowercase()}"
     if (!RateLimit.tentar(chave, 10, 15 * 60 * 1000)) {
         respond(
@@ -124,21 +137,31 @@ fun mensagemCadastroExistente(providerExistente: String): String = when (provide
 }
 
 /**
- * URL de retorno do OAuth quando o e-mail já pertence a uma conta de
- * outro login: redireciona para a tela de login com o erro no hash,
- * sem emitir sessão. O provedor existente vai no parâmetro `provedor`
- * para o frontend nomear o método original — seguro aqui porque quem
- * chegou até o callback já provou, via Google/Apple, que o e-mail é
- * dele. Valores fora da lista conhecida são descartados.
+ * URL de retorno do OAuth quando o login é recusado: redireciona para
+ * a tela de login com o erro no hash, sem emitir sessão. O callback é
+ * um fluxo de navegador, então um erro JSON mostraria uma página crua
+ * ao usuário — o redirect segue o mesmo padrão do erro de vinculação.
+ * O provedor vai no parâmetro `provedor` para o frontend nomear o
+ * método original — seguro aqui porque quem chegou até o callback já
+ * provou, via Google/Apple, que o e-mail é dele. Valores fora da lista
+ * conhecida são descartados.
  */
-fun urlErroVinculacao(providerExistente: String): String {
-    val provedor = when (providerExistente) {
-        "google", "apple", "email" -> providerExistente
+fun urlErroAuth(erro: String, provedor: String): String {
+    val p = when (provedor) {
+        "google", "apple", "email" -> provedor
         else -> ""
     }
-    return if (provedor.isEmpty()) "/#erro=conta-outro-login"
-    else "/#erro=conta-outro-login&provedor=$provedor"
+    return if (p.isEmpty()) "/#erro=$erro"
+    else "/#erro=$erro&provedor=$p"
 }
+
+/**
+ * URL de retorno do OAuth quando o e-mail já pertence a uma conta de
+ * outro login: redireciona para a tela de login com o erro no hash,
+ * sem emitir sessão.
+ */
+fun urlErroVinculacao(providerExistente: String): String =
+    urlErroAuth("conta-outro-login", providerExistente)
 
 /** Gera um código novo, salva o hash e envia por e-mail (ou modo dev). */
 private fun gerarEEnviarCodigo(email: String): EnvioEmail.Resultado {
@@ -458,6 +481,15 @@ fun Application.configureApp() {
                                 )
                                 call.respondRedirect(urlErroVinculacao(resultado.providerExistente))
                             }
+                            is Database.ResultadoOAuth.EmailNaoVerificado -> {
+                                // O Google não confirmou o e-mail e a conta
+                                // ainda não existe: nada foi criado e nenhuma
+                                // sessão é emitida.
+                                call.application.environment.log.warn(
+                                    "Login com Google recusado: e-mail não verificado pelo Google; nenhuma conta criada e nenhuma sessão emitida."
+                                )
+                                call.respondRedirect(urlErroAuth("email-nao-verificado", "google"))
+                            }
                         }
                     } catch (e: Exception) {
                         call.application.environment.log.error("Falha no callback do Google", e)
@@ -508,8 +540,26 @@ fun Application.configureApp() {
                         )
                         val appleUser = AppleOAuth.validarIdToken(idToken, clientId)
                             ?: throw RuntimeException("id_token da Apple inválido.")
+                        // A Apple só envia o e-mail no primeiro login: um
+                        // usuário já cadastrado é reconhecido só pelo `sub`
+                        // (identidade estável), sem exigir o e-mail.
+                        val existente = Database.buscarPorProvider("apple", appleUser.sub)
+                        if (existente != null) {
+                            val token = Database.criarSessao(existente.id)
+                            call.respondRedirect("/#token=$token")
+                            return@post
+                        }
+                        // Sem conta existente, o e-mail é obrigatório: sem
+                        // ele não há como criar a conta (o e-mail é a
+                        // identificação do usuário no app).
                         val email = appleUser.email?.lowercase()
-                            ?: throw RuntimeException("A Apple não informou o e-mail.")
+                        if (email == null) {
+                            call.application.environment.log.warn(
+                                "Login com Apple recusado: id_token sem e-mail e sem conta existente; nenhuma conta criada e nenhuma sessão emitida."
+                            )
+                            call.respondRedirect(urlErroAuth("apple-sem-email", ""))
+                            return@post
+                        }
                         when (val resultado = Database.criarOuBuscarUsuarioOAuth(
                             "apple", appleUser.sub, email, true
                         )) {
@@ -525,6 +575,16 @@ fun Application.configureApp() {
                                         "${resultado.providerExistente}; nenhuma sessão emitida."
                                 )
                                 call.respondRedirect(urlErroVinculacao(resultado.providerExistente))
+                            }
+                            is Database.ResultadoOAuth.EmailNaoVerificado -> {
+                                // Inalcançável na Apple: o e-mail da Apple
+                                // sempre chega verificado (o id_token é
+                                // assinado por ela). Mantido para o `when`
+                                // continuar exaustivo se a regra mudar.
+                                call.application.environment.log.warn(
+                                    "Login com Apple recusado: e-mail não verificado; nenhuma conta criada e nenhuma sessão emitida."
+                                )
+                                call.respondRedirect(urlErroAuth("email-nao-verificado", "apple"))
                             }
                         }
                     } catch (e: Exception) {
