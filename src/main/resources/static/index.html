@@ -340,7 +340,11 @@
     .input-group { position: relative; flex: 1; min-width: 220px; max-width: 360px; }
     .input-group svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-muted); pointer-events: none; }
 
-    input[type="text"], input[type="email"], input[type="tel"], input[type="number"], select {
+    /* O input[type="password"] estava fora desta regra — por isso o campo
+       Senha aparecia fino, com o estilo padrão do navegador, enquanto o
+       E-mail tinha altura/padding/borda. Incluído aqui para os dois
+       inputs terem exatamente o mesmo estilo. */
+    input[type="text"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"], select {
       width: 100%; padding: 12px; border: 1px solid var(--border);
       border-radius: 12px; font-size: 14px; font-family: inherit;
       color: var(--text-primary); background: #fff;
@@ -456,7 +460,7 @@
       .toolbar-filters { flex-direction: column; }
       .input-group { flex: 1 1 100%; min-width: 0; max-width: none; }
       .toolbar-filters select { width: 100%; min-width: 0; }
-      input[type="text"], input[type="email"], input[type="tel"], input[type="number"], select { font-size: 16px; }
+      input[type="text"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"], select { font-size: 16px; }
       .form-card { padding: 20px 16px; }
       .form-grid { grid-template-columns: 1fr; }
       .form-actions { flex-wrap: wrap; }
@@ -498,14 +502,25 @@
     /* ---------------- Tela de login / verificação ----------------
        Sem token, o app some (main-wrapper, tab bar e fab-menu) e só a
        tela de login aparece. O token fica em localStorage. */
-    #auth-screen { display: none; min-height: 100dvh; align-items: center; justify-content: center; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); }
+    /* Causa raiz da falta de centralização: o <body> é `display: flex`
+       (linha ~50) e o #auth-screen é um item flex direto dele. Item flex
+       em linha com width: auto encolhe até o tamanho do conteúdo (o card
+       de 420px) em vez de ocupar a largura da viewport — o
+       justify-content: center dentro dele centralizava o card num
+       container exatamente do tamanho do card (sem efeito), e o card
+       ficava colado na esquerda. Correção: flex: 1 + width: 100% fazem
+       o #auth-screen ocupar toda a largura do body; margin: auto no
+       .auth-card centraliza nos dois eixos e, se o card for maior que a
+       viewport (celular deitado), as margens zeram e a página rola sem
+       cortar o topo — coisa que align-items: center sozinho não garante. */
+    #auth-screen { display: none; flex: 1 1 auto; width: 100%; min-height: 100vh; min-height: 100svh; min-height: 100dvh; align-items: center; justify-content: center; padding: calc(24px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
     body.logged-out #auth-screen { display: flex; }
     body.logged-out .main-wrapper,
     body.logged-out .tabbar,
     body.logged-out .fab-menu,
     body.logged-out .two-line-menu,
     body.logged-out .menu-backdrop { display: none !important; }
-    .auth-card { width: 100%; max-width: 420px; padding: 28px 24px; border-radius: 24px; }
+    .auth-card { width: 100%; max-width: 420px; margin: auto; padding: 28px 24px; border-radius: 24px; }
     .auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
     .auth-brand .brand-icon { width: 48px; height: 48px; font-size: 18px; border-radius: 14px; }
     .auth-title { font-size: 22px; font-weight: 700; }
