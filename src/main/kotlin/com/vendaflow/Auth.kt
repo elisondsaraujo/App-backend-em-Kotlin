@@ -40,6 +40,32 @@ object Senhas {
     private const val TAMANHO_SALT = 16
     private const val TAMANHO_HASH = 32
 
+    /**
+     * Teto de senha no cadastro: sem teto, o PBKDF2 de 210 mil iterações
+     * vira DoS de CPU — uma senha de megabytes custaria segundos de CPU
+     * por tentativa. 128 caracteres já é muito acima de qualquer senha
+     * real. Checado ANTES da consulta MX (que é lenta) no registrar.
+     */
+    const val MAX_CADASTRO = 128
+
+    /**
+     * Teto no login: maior que o do cadastro para não trancar contas
+     * legadas criadas antes do teto existir. Acima dele, o login responde
+     * o 401 genérico — nenhuma conta do app pode ter senha maior que 128
+     * depois do teto, então nada legítimo é bloqueado.
+     */
+    const val MAX_LOGIN = 1024
+
+    /** Erro de tamanho da senha no cadastro, ou null quando ok. */
+    fun erroTamanhoCadastro(senha: String): String? = when {
+        senha.length < 8 -> "A senha deve ter no mínimo 8 caracteres."
+        senha.length > MAX_CADASTRO -> "A senha deve ter no máximo 128 caracteres."
+        else -> null
+    }
+
+    /** Senhas acima do teto de login são recusadas com o 401 genérico. */
+    fun aceitaNoLogin(senha: String): Boolean = senha.length <= MAX_LOGIN
+
     /** Formato: `pbkdf2$<iteracoes>$<salt_base64>$<hash_base64>`. */
     fun hash(senha: String): String {
         val salt = ByteArray(TAMANHO_SALT).also { SecureRandom().nextBytes(it) }
@@ -127,11 +153,19 @@ object EmailUtil {
         return try {
             val env = Hashtable<String, String>().apply {
                 put("java.naming.factory.initial", "com.sun.jndi.dns.DnsContextFactory")
+                // Sem timeout explícito, um DNS que não responde deixaria
+                // a thread presa até o timeout padrão da JVM.
+                put("com.sun.jndi.dns.timeout.initial", "2000")
+                put("com.sun.jndi.dns.timeout.retries", "2")
             }
             val ctx = InitialDirContext(env)
-            val attrs = ctx.getAttributes("dns:$dominio", arrayOf("MX"))
-            val mx = attrs.get("MX")
-            if (mx != null && mx.size() > 0) DominioStatus.OK else DominioStatus.SEM_MX
+            try {
+                val attrs = ctx.getAttributes("dns:$dominio", arrayOf("MX"))
+                val mx = attrs.get("MX")
+                if (mx != null && mx.size() > 0) DominioStatus.OK else DominioStatus.SEM_MX
+            } finally {
+                runCatching { ctx.close() }
+            }
         } catch (e: Exception) {
             DominioStatus.ERRO_DNS
         }
@@ -140,7 +174,7 @@ object EmailUtil {
 
 /** Rate limiting simples em memória (sem libs). */
 object RateLimit {
-    private data class Janela(var contador: Int, var inicioMs: Long)
+    private data class Janela(var contador: Int, var inicioMs: Long, val janelaMs: Long)
     private val janelas = ConcurrentHashMap<String, Janela>()
 
     /**
@@ -150,11 +184,23 @@ object RateLimit {
     fun tentar(chave: String, maxTentativas: Int, janelaMs: Long): Boolean {
         val agora = System.currentTimeMillis()
         val janela = janelas.compute(chave) { _, atual ->
-            if (atual == null || agora - atual.inicioMs >= janelaMs) Janela(1, agora)
+            if (atual == null || agora - atual.inicioMs >= janelaMs) Janela(1, agora, janelaMs)
             else atual.copy(contador = atual.contador + 1)
         }!!
+        // O mapa cresce uma chave por IP+e-mail: sem expurgo, um ataque
+        // com e-mails variados o faria crescer sem fim. Acima de ~1000
+        // chaves, remove as janelas já expiradas.
+        if (janelas.size > 1000) expurgarExpirados(agora)
         return janela.contador <= maxTentativas
     }
+
+    /** Remove as janelas cuja validade já passou. */
+    fun expurgarExpirados(agoraMs: Long = System.currentTimeMillis()) {
+        janelas.entries.removeIf { agoraMs - it.value.inicioMs >= it.value.janelaMs }
+    }
+
+    /** Quantas chaves estão guardadas — usado pelos testes. */
+    fun tamanho(): Int = janelas.size
 
     /** Só para testes. */
     fun limpar() = janelas.clear()

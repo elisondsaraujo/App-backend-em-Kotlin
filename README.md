@@ -11,7 +11,7 @@ Produção: https://app-backend-em-kotlin-production.up.railway.app
 ├── build.gradle.kts
 ├── settings.gradle.kts
 ├── Dockerfile
-├── rall.json
+├── railway.json
 └── src/
     └── main/
         ├── kotlin/com/vendaflow/
@@ -25,6 +25,15 @@ Produção: https://app-backend-em-kotlin-production.up.railway.app
         │   └── CsvUtils.kt     # escape de células do CSV
         └── resources/static/index.html  # frontend servido em /
 ```
+
+> **Atenção (deploy):** o Railway só lê a configuração de
+> `railway.json` — o arquivo se chamava `rall.json`, que o Railway
+> ignora. O `railway.json` atual define o builder **RAILPACK**, mas o
+> projeto tem um `Dockerfile` que hoje é usado no deploy. Se essa config
+> passar a valer, o build pode mudar de Dockerfile para Railpack:
+> **valide o comportamento no próximo deploy antes de considerar o
+> merge** (o app precisa subir, servir o frontend e manter o volume do
+> banco em `/data`).
 
 ## Como rodar
 
@@ -61,12 +70,18 @@ Cada usuário só vê os próprios registros — o token vai no header
 `Authorization: Bearer <token>` e vale por 30 dias.
 
 Senhas usam PBKDF2-HMAC-SHA256 (210.000 iterações, salt aleatório) e nunca
-são guardadas em texto claro. O token de sessão também não é guardado em
-texto claro (só o hash SHA-256). As rotas `/api/auth/*` têm rate limit de
-10 tentativas por IP+e-mail a cada 15 minutos (429 ao estourar). Atrás do
-Railway, o IP usado pelo rate limit é o último do `X-Forwarded-For` (o
-que o proxy acrescenta); o primeiro da lista pode ser falsificado pelo
-cliente e por isso não é usado.
+são guardadas em texto claro. A senha tem no mínimo 8 e no máximo 128
+caracteres no cadastro (sem teto, o PBKDF2 vira DoS de CPU); no login, o
+teto é 1024 (para não trancar contas legadas) e acima dele a resposta é o
+401 genérico. O token de sessão também não é guardado em texto claro (só
+o hash SHA-256). As rotas `/api/auth/*` têm rate limit de 10 tentativas
+por IP+e-mail a cada 15 minutos, mais um teto agregado de 200 tentativas
+por IP a cada 15 minutos (429 ao estourar). Atrás do Railway, o IP usado
+pelo rate limit é o último do `X-Forwarded-For` (o que o proxy
+acrescenta); o primeiro da lista pode ser falsificado pelo cliente e por
+isso não é usado. Sessões e códigos expirados são apagados quando
+consultados; o mapa do rate limit expurga janelas expiradas acima de
+~1000 chaves.
 
 > **Atenção:** registros criados antes da autenticação (com `usuario_id`
 > NULL) não aparecem para nenhum usuário depois do login. A produção atual

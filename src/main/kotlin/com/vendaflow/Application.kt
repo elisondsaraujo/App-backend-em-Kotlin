@@ -73,10 +73,20 @@ private fun baseUrl(): String {
 private fun Database.Usuario.publico() =
     UsuarioPublico(id, email, provider, emailVerificado)
 
-private fun ApplicationCall.tokenBearer(): String? {
-    val auth = request.headers[HttpHeaders.Authorization] ?: return null
-    return auth.removePrefix("Bearer ").takeIf { it.isNotBlank() && it != auth }
+/**
+ * Extrai o token de um header `Authorization`, aceitando o esquema
+ * "bearer" em qualquer caixa e espaços extras (RFC 7235). "Bearer" sem
+ * token, ou outro esquema, devolve null.
+ */
+fun tokenDeAuthorization(header: String?): String? {
+    if (header == null || header.length < 7) return null
+    if (!header.substring(0, 6).equals("Bearer", ignoreCase = true)) return null
+    if (header[6] != ' ') return null
+    return header.substring(7).trim().takeIf { it.isNotBlank() }
 }
+
+private fun ApplicationCall.tokenBearer(): String? =
+    tokenDeAuthorization(request.headers[HttpHeaders.Authorization])
 
 /**
  * Guarda das rotas protegidas: valida o `Authorization: Bearer <token>`.
@@ -106,11 +116,29 @@ fun ipClienteDoCabecalho(xForwardedFor: String?, remoteHost: String): String =
     xForwardedFor?.split(",")?.map { it.trim() }?.lastOrNull { it.isNotEmpty() }
         ?: remoteHost
 
-/** Rate limit de /api/auth: máx. 10 tentativas por IP+e-mail em 15 min. */
+/**
+ * Rate limit de /api/auth.
+ *
+ * Dois buckets por tentativa: um por IP+e-mail (10/15 min) e um agregado
+ * só por IP (200/15 min). Só o primeiro não basta: um IP poderia fazer
+ * 10 tentativas por e-mail vezes e-mails ilimitados. 200 tentativas por
+ * IP em 15 min está muito acima de qualquer uso legítimo.
+ */
+const val RATE_LIMIT_POR_IP_EMAIL = 10
+const val RATE_LIMIT_POR_IP = 200
+const val RATE_LIMIT_JANELA_MS = 15L * 60 * 1000
+
 private suspend fun ApplicationCall.limitarAuth(email: String): Boolean {
     val ip = ipClienteDoCabecalho(request.headers["X-Forwarded-For"], request.local.remoteHost)
+    if (!RateLimit.tentar("ip:$ip", RATE_LIMIT_POR_IP, RATE_LIMIT_JANELA_MS)) {
+        respond(
+            HttpStatusCode.TooManyRequests,
+            ErroResposta("Muitas tentativas. Tente novamente em alguns minutos.")
+        )
+        return false
+    }
     val chave = "$ip|${email.lowercase()}"
-    if (!RateLimit.tentar(chave, 10, 15 * 60 * 1000)) {
+    if (!RateLimit.tentar(chave, RATE_LIMIT_POR_IP_EMAIL, RATE_LIMIT_JANELA_MS)) {
         respond(
             HttpStatusCode.TooManyRequests,
             ErroResposta("Muitas tentativas. Tente novamente em alguns minutos.")
@@ -177,6 +205,46 @@ private const val FALHA_ENVIO_CODIGO_MSG =
     "Não foi possível enviar o código de verificação. Tente novamente em alguns minutos."
 
 /**
+ * Pode pedir outro código? Sem código salvo, sim; com código recente
+ * (menos de 60 s), não. Mesma regra no registrar (cadastro pendente),
+ * no login (e-mail não confirmado) e no reenviar-codigo.
+ */
+fun podeReenviarCodigo(
+    codigoSalvo: Database.CodigoVerificacao?,
+    agoraMs: Long = System.currentTimeMillis()
+): Boolean = codigoSalvo == null || agoraMs - codigoSalvo.createdAt >= REENVIO_INTERVALO_MS
+
+/**
+ * Cadastro pendente pedindo código de novo: respeita o intervalo de 60 s
+ * entre reenvios e responde 200 (novo código), 429 (cedo demais) ou 502
+ * (falha no envio). Usado pelo registrar (ramo de existente e corrida)
+ * e pelo reenviar-codigo.
+ */
+private suspend fun ApplicationCall.reenviarCodigoPendente(email: String) {
+    val codigoSalvo = Database.buscarCodigo(email)
+    if (!podeReenviarCodigo(codigoSalvo)) {
+        respond(
+            HttpStatusCode.TooManyRequests,
+            ErroResposta("Aguarde 60 segundos antes de pedir outro código.")
+        )
+        return
+    }
+    val resultado = gerarEEnviarCodigo(email)
+    if (falhaEnvioCodigo(email, resultado) != null) {
+        respond(HttpStatusCode.BadGateway, ErroResposta(FALHA_ENVIO_CODIGO_MSG))
+        return
+    }
+    respond(
+        HttpStatusCode.OK,
+        MensagemResposta(
+            ok = true,
+            mensagem = "Você já tinha um cadastro pendente. Enviamos um novo código de verificação para $email.",
+            emailEnviado = resultado is EnvioEmail.Resultado.Enviado
+        )
+    )
+}
+
+/**
  * Registra no log do servidor a falha no envio do código (só o motivo do
  * Resend — sem o código e sem a chave) e devolve a falha, ou null quando
  * o envio não falhou. Quem chama decide o status HTTP da resposta.
@@ -239,6 +307,13 @@ fun Application.configureApp() {
                         call.respond(HttpStatusCode.BadRequest, ErroResposta("Informe um e-mail válido."))
                         return@post
                     }
+                    // Tamanho da senha ANTES da consulta MX (que é lenta):
+                    // sem teto, o PBKDF2 vira DoS de CPU (ver Senhas).
+                    val erroSenha = Senhas.erroTamanhoCadastro(req.senha)
+                    if (erroSenha != null) {
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta(erroSenha))
+                        return@post
+                    }
                     when (EmailUtil.verificarDominio(email)) {
                         EmailUtil.DominioStatus.SEM_MX -> {
                             call.respond(
@@ -256,10 +331,6 @@ fun Application.configureApp() {
                         }
                         EmailUtil.DominioStatus.OK -> Unit
                     }
-                    if (req.senha.length < 8) {
-                        call.respond(HttpStatusCode.BadRequest, ErroResposta("A senha deve ter no mínimo 8 caracteres."))
-                        return@post
-                    }
                     val existente = Database.buscarUsuarioPorEmail(email)
                     if (existente != null) {
                         if (existente.emailVerificado) {
@@ -270,22 +341,29 @@ fun Application.configureApp() {
                             return@post
                         }
                         // Cadastro incompleto: reenvia o código em vez de duplicar.
-                        val resultado = gerarEEnviarCodigo(email)
-                        if (call.falhaEnvioCodigo(email, resultado) != null) {
-                            call.respond(HttpStatusCode.BadGateway, ErroResposta(FALHA_ENVIO_CODIGO_MSG))
-                            return@post
-                        }
-                        call.respond(
-                            HttpStatusCode.OK,
-                            MensagemResposta(
-                                ok = true,
-                                mensagem = "Você já tinha um cadastro pendente. Enviamos um novo código de verificação para $email.",
-                                emailEnviado = resultado is EnvioEmail.Resultado.Enviado
-                            )
-                        )
+                        call.reenviarCodigoPendente(email)
                         return@post
                     }
-                    Database.criarUsuarioEmail(email, Senhas.hash(req.senha))
+                    try {
+                        Database.criarUsuarioEmail(email, Senhas.hash(req.senha))
+                    } catch (e: java.sql.SQLException) {
+                        // Corrida: outro cadastro com o mesmo e-mail passou
+                        // na checagem acima e o INSERT bateu no UNIQUE. Sem
+                        // o catch, virava 500. Re-busca e responde como no
+                        // ramo de existente; se não há usuário, o erro não
+                        // era de duplicata e volta a subir (500).
+                        val aposCorrida = Database.buscarUsuarioPorEmail(email)
+                        if (aposCorrida == null) throw e
+                        if (aposCorrida.emailVerificado) {
+                            call.respond(
+                                HttpStatusCode.Conflict,
+                                ErroResposta(mensagemCadastroExistente(aposCorrida.provider))
+                            )
+                            return@post
+                        }
+                        call.reenviarCodigoPendente(email)
+                        return@post
+                    }
                     val resultado = gerarEEnviarCodigo(email)
                     if (call.falhaEnvioCodigo(email, resultado) != null) {
                         // A conta e o código já salvos continuam válidos: uma
@@ -340,6 +418,12 @@ fun Application.configureApp() {
                     val email = req.email.trim().lowercase()
                     if (!call.limitarAuth(email)) return@post
                     val generico = "E-mail ou senha inválidos."
+                    // Teto de 1024 antes do PBKDF2: senhas gigantes não
+                    // chegam a custar CPU, e a resposta é o 401 genérico.
+                    if (!Senhas.aceitaNoLogin(req.senha)) {
+                        call.respond(HttpStatusCode.Unauthorized, ErroResposta(generico))
+                        return@post
+                    }
                     val usuario = Database.buscarUsuarioPorEmail(email)
                     if (usuario == null) {
                         call.respond(HttpStatusCode.Unauthorized, ErroResposta(generico))
@@ -357,9 +441,7 @@ fun Application.configureApp() {
                         // foi enviado.
                         val codigoSalvo = Database.buscarCodigo(email)
                         var falhaEnvio = false
-                        if (codigoSalvo == null ||
-                            System.currentTimeMillis() - codigoSalvo.createdAt >= REENVIO_INTERVALO_MS
-                        ) {
+                        if (podeReenviarCodigo(codigoSalvo)) {
                             falhaEnvio = call.falhaEnvioCodigo(email, gerarEEnviarCodigo(email)) != null
                         }
                         call.respond(
@@ -389,16 +471,6 @@ fun Application.configureApp() {
                         call.respond(HttpStatusCode.OK, MensagemResposta(ok = true, mensagem = generico))
                         return@post
                     }
-                    val codigoSalvo = Database.buscarCodigo(email)
-                    if (codigoSalvo != null &&
-                        System.currentTimeMillis() - codigoSalvo.createdAt < REENVIO_INTERVALO_MS
-                    ) {
-                        call.respond(
-                            HttpStatusCode.TooManyRequests,
-                            ErroResposta("Aguarde 60 segundos antes de pedir outro código.")
-                        )
-                        return@post
-                    }
                     // Dilema resolvido a favor de avisar a falha: a resposta
                     // genérica existe para não revelar se o e-mail tem
                     // cadastro pendente, mas quem chama esta rota já está na
@@ -408,6 +480,19 @@ fun Application.configureApp() {
                     // cadastro pendente."). Avisar a falha, portanto, não
                     // revela nada novo; não avisar deixaria o usuário
                     // esperando um código que nunca chega.
+                    //
+                    // A mensagem de sucesso continua genérica de propósito:
+                    // o 429 de intervalo e o 502 de falha só aparecem para
+                    // quem já provou (via registrar/login) que o cadastro
+                    // pendente existe.
+                    val codigoSalvo = Database.buscarCodigo(email)
+                    if (!podeReenviarCodigo(codigoSalvo)) {
+                        call.respond(
+                            HttpStatusCode.TooManyRequests,
+                            ErroResposta("Aguarde 60 segundos antes de pedir outro código.")
+                        )
+                        return@post
+                    }
                     if (call.falhaEnvioCodigo(email, gerarEEnviarCodigo(email)) != null) {
                         call.respond(HttpStatusCode.BadGateway, ErroResposta(FALHA_ENVIO_CODIGO_MSG))
                         return@post

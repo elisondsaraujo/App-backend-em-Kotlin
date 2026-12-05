@@ -355,13 +355,31 @@ object Database {
 
     /** Valida o token (Bearer) e devolve a sessão, ou null se inválido/expirado. */
     fun buscarSessao(token: String): Sessao? = withConnection { conn ->
+        val hash = Tokens.hash(token)
         conn.prepareStatement("SELECT usuario_id, expira_em FROM sessoes WHERE token_hash = ?").use { ps ->
-            ps.setString(1, Tokens.hash(token))
+            ps.setString(1, hash)
             ps.executeQuery().use { rs ->
                 if (!rs.next()) return@withConnection null
                 val sessao = Sessao(rs.getLong("usuario_id"), rs.getLong("expira_em"))
-                if (sessao.expiraEm <= System.currentTimeMillis()) null else sessao
+                // Sessão expirada é apagada na consulta: sem isso, as
+                // linhas expiradas ficariam no banco para sempre (30 dias
+                // de validade, uma linha por login).
+                if (sessao.expiraEm <= System.currentTimeMillis()) {
+                    conn.prepareStatement("DELETE FROM sessoes WHERE token_hash = ?").use { del ->
+                        del.setString(1, hash)
+                        del.executeUpdate()
+                    }
+                    null
+                } else sessao
             }
+        }
+    }
+
+    /** Se a linha da sessão existe (válida ou expirada) — usado pelos testes. */
+    fun existeSessao(token: String): Boolean = withConnection { conn ->
+        conn.prepareStatement("SELECT 1 FROM sessoes WHERE token_hash = ?").use { ps ->
+            ps.setString(1, Tokens.hash(token))
+            ps.executeQuery().use { rs -> rs.next() }
         }
     }
 
@@ -395,14 +413,34 @@ object Database {
             ps.setString(1, email)
             ps.executeQuery().use { rs ->
                 if (!rs.next()) null
-                else CodigoVerificacao(
-                    rs.getString("email"),
-                    rs.getString("codigo_hash"),
-                    rs.getLong("expira_em"),
-                    rs.getInt("tentativas"),
-                    rs.getLong("created_at")
-                )
+                else {
+                    val codigo = CodigoVerificacao(
+                        rs.getString("email"),
+                        rs.getString("codigo_hash"),
+                        rs.getLong("expira_em"),
+                        rs.getInt("tentativas"),
+                        rs.getLong("created_at")
+                    )
+                    // Código expirado é apagado na consulta (e tratado como
+                    // inexistente nas rotas que usam buscarCodigo): sem isso,
+                    // códigos expirados ficariam no banco para sempre.
+                    if (codigo.expiraEm <= System.currentTimeMillis()) {
+                        conn.prepareStatement("DELETE FROM codigos_verificacao WHERE email = ?").use { del ->
+                            del.setString(1, email)
+                            del.executeUpdate()
+                        }
+                        null
+                    } else codigo
+                }
             }
+        }
+    }
+
+    /** Se a linha do código existe (válido ou expirado) — usado pelos testes. */
+    fun existeCodigo(email: String): Boolean = withConnection { conn ->
+        conn.prepareStatement("SELECT 1 FROM codigos_verificacao WHERE email = ?").use { ps ->
+            ps.setString(1, email)
+            ps.executeQuery().use { rs -> rs.next() }
         }
     }
 
@@ -421,6 +459,10 @@ object Database {
             ps.executeUpdate()
         }
     }
+
+    /** Escapa os curingas do LIKE (\) para busca literal — ver [listar]. */
+    private fun escaparLike(termo: String): String =
+        termo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     /**
      * Lista registros com os filtros de antes. Quando [paginacao] é null
@@ -443,8 +485,11 @@ object Database {
         val params = mutableListOf<Any>(usuarioId)
 
         if (query.isNotBlank()) {
-            sql.append(" AND (LOWER(nome) LIKE ? OR LOWER(email) LIKE ? OR LOWER(telefone) LIKE ?)")
-            val pattern = "%${query.trim().lowercase()}%"
+            // Os curingas do LIKE (%, _) são escapados: sem isso, buscar
+            // "100%" casaria com qualquer nome com "100" seguido de
+            // qualquer coisa. O ESCAPE '\' vale para as três cláusulas.
+            sql.append(" AND (LOWER(nome) LIKE ? ESCAPE '\\' OR LOWER(email) LIKE ? ESCAPE '\\' OR LOWER(telefone) LIKE ? ESCAPE '\\')")
+            val pattern = "%${escaparLike(query.trim().lowercase())}%"
             params.add(pattern)
             params.add(pattern)
             params.add(pattern)
