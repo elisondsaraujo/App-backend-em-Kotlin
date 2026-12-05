@@ -19,6 +19,37 @@ import java.time.LocalDate
 @Serializable
 data class ErroResposta(val erro: String)
 
+@Serializable
+data class RegistrarRequest(val email: String, val senha: String)
+
+@Serializable
+data class VerificarRequest(val email: String, val codigo: String)
+
+@Serializable
+data class LoginRequest(val email: String, val senha: String)
+
+@Serializable
+data class ReenviarRequest(val email: String)
+
+@Serializable
+data class UsuarioPublico(
+    val id: Long,
+    val email: String,
+    val provider: String,
+    val emailVerificado: Boolean
+)
+
+@Serializable
+data class SessaoResposta(val token: String, val usuario: UsuarioPublico)
+
+@Serializable
+data class AuthConfig(val google: Boolean, val apple: Boolean, val email: Boolean)
+
+/** Resposta de registrar/reenviar (o kotlinx-serialization não aceita
+ *  Map com valores de tipos diferentes). */
+@Serializable
+data class MensagemResposta(val ok: Boolean, val mensagem: String, val emailEnviado: Boolean = false)
+
 fun main() {
     Database.init()
 
@@ -27,6 +58,64 @@ fun main() {
     embeddedServer(Netty, port = port, host = "0.0.0.0") {
         configureApp()
     }.start(wait = true)
+}
+
+private fun env(nome: String): String? = System.getenv(nome)?.takeIf { it.isNotBlank() }
+
+/** Base pública do app (para as URIs de redirecionamento do OAuth). */
+private fun baseUrl(): String {
+    val configurada = env("APP_BASE_URL")
+    if (configurada != null) return configurada.trimEnd('/')
+    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    return "http://localhost:$port"
+}
+
+private fun Database.Usuario.publico() =
+    UsuarioPublico(id, email, provider, emailVerificado)
+
+private fun ApplicationCall.tokenBearer(): String? {
+    val auth = request.headers[HttpHeaders.Authorization] ?: return null
+    return auth.removePrefix("Bearer ").takeIf { it.isNotBlank() && it != auth }
+}
+
+/**
+ * Guarda das rotas protegidas: valida o `Authorization: Bearer <token>`.
+ * Responde 401 e retorna null quando não há sessão válida.
+ */
+private suspend fun ApplicationCall.exigirAuth(): Long? {
+    val token = tokenBearer()
+    val sessao = token?.let { Database.buscarSessao(it) }
+    if (sessao == null) {
+        respond(HttpStatusCode.Unauthorized, ErroResposta("Faça login para continuar."))
+        return null
+    }
+    return sessao.usuarioId
+}
+
+/** Rate limit de /api/auth: máx. 10 tentativas por IP+e-mail em 15 min. */
+private suspend fun ApplicationCall.limitarAuth(email: String): Boolean {
+    val ip = request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()
+        ?: request.local.remoteHost
+    val chave = "$ip|${email.lowercase()}"
+    if (!RateLimit.tentar(chave, 10, 15 * 60 * 1000)) {
+        respond(
+            HttpStatusCode.TooManyRequests,
+            ErroResposta("Muitas tentativas. Tente novamente em alguns minutos.")
+        )
+        return false
+    }
+    return true
+}
+
+private const val CODIGO_VALIDADE_MS = 10L * 60 * 1000
+private const val REENVIO_INTERVALO_MS = 60L * 1000
+private const val CODIGO_MAX_TENTATIVAS = 5
+
+/** Gera um código novo, salva o hash e envia por e-mail (ou modo dev). */
+private fun gerarEEnviarCodigo(email: String): EnvioEmail.Resultado {
+    val codigo = Codigos.gerar()
+    Database.salvarCodigo(email, Codigos.hash(codigo), System.currentTimeMillis() + CODIGO_VALIDADE_MS)
+    return EnvioEmail.enviarCodigo(email, codigo)
 }
 
 fun Application.configureApp() {
@@ -55,11 +144,300 @@ fun Application.configureApp() {
         staticResources("/", "static")
 
         route("/api") {
+            // ------------------------- Autenticação -------------------------
+            route("/auth") {
+                get("/config") {
+                    call.respond(
+                        AuthConfig(
+                            google = env("GOOGLE_CLIENT_ID") != null && env("GOOGLE_CLIENT_SECRET") != null,
+                            apple = env("APPLE_CLIENT_ID") != null && env("APPLE_TEAM_ID") != null &&
+                                env("APPLE_KEY_ID") != null && env("APPLE_PRIVATE_KEY") != null,
+                            email = EnvioEmail.configurado()
+                        )
+                    )
+                }
+
+                post("/registrar") {
+                    val req = call.receive<RegistrarRequest>()
+                    val email = req.email.trim().lowercase()
+                    if (!call.limitarAuth(email)) return@post
+                    if (!EmailUtil.sintaxeValida(email)) {
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta("Informe um e-mail válido."))
+                        return@post
+                    }
+                    when (EmailUtil.verificarDominio(email)) {
+                        EmailUtil.DominioStatus.SEM_MX -> {
+                            call.respond(
+                                HttpStatusCode.BadRequest,
+                                ErroResposta("O domínio deste e-mail não recebe mensagens. Confira o endereço digitado.")
+                            )
+                            return@post
+                        }
+                        EmailUtil.DominioStatus.ERRO_DNS -> {
+                            // DNS indisponível não é prova de que o domínio
+                            // não existe: permite prosseguir (ver README).
+                            call.application.environment.log.warn(
+                                "Não foi possível verificar o MX de $email (DNS indisponível); cadastro permitido."
+                            )
+                        }
+                        EmailUtil.DominioStatus.OK -> Unit
+                    }
+                    if (req.senha.length < 8) {
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta("A senha deve ter no mínimo 8 caracteres."))
+                        return@post
+                    }
+                    val existente = Database.buscarUsuarioPorEmail(email)
+                    if (existente != null) {
+                        if (existente.emailVerificado) {
+                            call.respond(HttpStatusCode.Conflict, ErroResposta("Este e-mail já está cadastrado. Faça login."))
+                            return@post
+                        }
+                        // Cadastro incompleto: reenvia o código em vez de duplicar.
+                        val resultado = gerarEEnviarCodigo(email)
+                        call.respond(
+                            HttpStatusCode.OK,
+                            MensagemResposta(
+                                ok = true,
+                                mensagem = "Você já tinha um cadastro pendente. Enviamos um novo código de verificação para $email.",
+                                emailEnviado = resultado is EnvioEmail.Resultado.Enviado
+                            )
+                        )
+                        return@post
+                    }
+                    Database.criarUsuarioEmail(email, Senhas.hash(req.senha))
+                    val resultado = gerarEEnviarCodigo(email)
+                    call.respond(
+                        HttpStatusCode.Created,
+                        MensagemResposta(
+                            ok = true,
+                            mensagem = "Cadastro criado. Enviamos um código de verificação para $email.",
+                            emailEnviado = resultado is EnvioEmail.Resultado.Enviado
+                        )
+                    )
+                }
+
+                post("/verificar") {
+                    val req = call.receive<VerificarRequest>()
+                    val email = req.email.trim().lowercase()
+                    if (!call.limitarAuth(email)) return@post
+                    // Mensagem genérica de propósito: não revelar se o e-mail
+                    // existe, se o código expirou ou se acabou as tentativas.
+                    val generico = "Código inválido ou expirado."
+                    val usuario = Database.buscarUsuarioPorEmail(email)
+                    val codigoSalvo = Database.buscarCodigo(email)
+                    if (usuario == null || codigoSalvo == null) {
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta(generico))
+                        return@post
+                    }
+                    if (codigoSalvo.tentativas >= CODIGO_MAX_TENTATIVAS ||
+                        codigoSalvo.expiraEm <= System.currentTimeMillis()
+                    ) {
+                        Database.consumirCodigo(email)
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta(generico))
+                        return@post
+                    }
+                    if (Codigos.hash(req.codigo.trim()) != codigoSalvo.codigoHash) {
+                        Database.registrarTentativaCodigo(email)
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta(generico))
+                        return@post
+                    }
+                    Database.marcarEmailVerificado(usuario.id)
+                    Database.consumirCodigo(email)
+                    val token = Database.criarSessao(usuario.id)
+                    val atualizado = Database.buscarUsuarioPorId(usuario.id)!!
+                    call.respond(HttpStatusCode.OK, SessaoResposta(token, atualizado.publico()))
+                }
+
+                post("/login") {
+                    val req = call.receive<LoginRequest>()
+                    val email = req.email.trim().lowercase()
+                    if (!call.limitarAuth(email)) return@post
+                    val generico = "E-mail ou senha inválidos."
+                    val usuario = Database.buscarUsuarioPorEmail(email)
+                    if (usuario == null) {
+                        call.respond(HttpStatusCode.Unauthorized, ErroResposta(generico))
+                        return@post
+                    }
+                    val senhaHash = Database.buscarSenhaHash(usuario.id)
+                    if (senhaHash == null || !Senhas.verificar(req.senha, senhaHash)) {
+                        call.respond(HttpStatusCode.Unauthorized, ErroResposta(generico))
+                        return@post
+                    }
+                    if (!usuario.emailVerificado) {
+                        // Reenvia o código (respeitando o intervalo de 60s)
+                        // e pede a confirmação do e-mail.
+                        val codigoSalvo = Database.buscarCodigo(email)
+                        if (codigoSalvo == null ||
+                            System.currentTimeMillis() - codigoSalvo.createdAt >= REENVIO_INTERVALO_MS
+                        ) {
+                            gerarEEnviarCodigo(email)
+                        }
+                        call.respond(
+                            HttpStatusCode.Forbidden,
+                            ErroResposta("Confirme seu e-mail com o código enviado.")
+                        )
+                        return@post
+                    }
+                    val token = Database.criarSessao(usuario.id)
+                    call.respond(HttpStatusCode.OK, SessaoResposta(token, usuario.publico()))
+                }
+
+                post("/reenviar-codigo") {
+                    val req = call.receive<ReenviarRequest>()
+                    val email = req.email.trim().lowercase()
+                    if (!call.limitarAuth(email)) return@post
+                    // Resposta genérica de propósito: não revelar se o e-mail existe.
+                    val generico = "Se houver um cadastro pendente para este e-mail, um novo código foi enviado."
+                    val usuario = Database.buscarUsuarioPorEmail(email)
+                    if (usuario == null || usuario.emailVerificado) {
+                        call.respond(HttpStatusCode.OK, MensagemResposta(ok = true, mensagem = generico))
+                        return@post
+                    }
+                    val codigoSalvo = Database.buscarCodigo(email)
+                    if (codigoSalvo != null &&
+                        System.currentTimeMillis() - codigoSalvo.createdAt < REENVIO_INTERVALO_MS
+                    ) {
+                        call.respond(
+                            HttpStatusCode.TooManyRequests,
+                            ErroResposta("Aguarde 60 segundos antes de pedir outro código.")
+                        )
+                        return@post
+                    }
+                    gerarEEnviarCodigo(email)
+                    call.respond(HttpStatusCode.OK, MensagemResposta(ok = true, mensagem = generico))
+                }
+
+                post("/logout") {
+                    call.exigirAuth() ?: return@post
+                    call.tokenBearer()?.let { Database.revogarSessao(it) }
+                    call.respond(HttpStatusCode.OK, MensagemResposta(ok = true, mensagem = "Sessão encerrada."))
+                }
+
+                get("/eu") {
+                    val usuarioId = call.exigirAuth() ?: return@get
+                    val usuario = Database.buscarUsuarioPorId(usuarioId)
+                    if (usuario == null) {
+                        call.respond(HttpStatusCode.Unauthorized, ErroResposta("Faça login para continuar."))
+                    } else {
+                        call.respond(usuario.publico())
+                    }
+                }
+
+                // ------------------- Entrar com Google -------------------
+                get("/google") {
+                    val clientId = env("GOOGLE_CLIENT_ID")
+                    val clientSecret = env("GOOGLE_CLIENT_SECRET")
+                    if (clientId == null || clientSecret == null) {
+                        call.respond(
+                            HttpStatusCode.NotImplemented,
+                            ErroResposta("Login com Google não configurado. Defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET (ver README).")
+                        )
+                        return@get
+                    }
+                    val state = OAuthState.gerar()
+                    val redirectUri = "${baseUrl()}/api/auth/google/callback"
+                    call.respondRedirect(GoogleOAuth.urlAutorizacao(clientId, redirectUri, state))
+                }
+
+                get("/google/callback") {
+                    val code = call.request.queryParameters["code"]
+                    val state = call.request.queryParameters["state"]
+                    val erro = call.request.queryParameters["error"]
+                    if (erro != null) {
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta("Login com Google cancelado ou negado."))
+                        return@get
+                    }
+                    if (code.isNullOrBlank() || !OAuthState.consumir(state)) {
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta("Sessão de login inválida ou expirada. Tente novamente."))
+                        return@get
+                    }
+                    val clientId = env("GOOGLE_CLIENT_ID")!!
+                    val clientSecret = env("GOOGLE_CLIENT_SECRET")!!
+                    try {
+                        val googleUser = GoogleOAuth.trocarCodigo(
+                            clientId, clientSecret, code, "${baseUrl()}/api/auth/google/callback"
+                        )
+                        val usuarioId = Database.criarOuBuscarUsuarioOAuth(
+                            "google", googleUser.sub, googleUser.email.lowercase(), googleUser.emailVerificado
+                        )
+                        val token = Database.criarSessao(usuarioId)
+                        call.respondRedirect("/#token=$token")
+                    } catch (e: Exception) {
+                        call.application.environment.log.error("Falha no callback do Google", e)
+                        call.respond(
+                            HttpStatusCode.BadGateway,
+                            ErroResposta("Não foi possível concluir o login com Google. Tente novamente.")
+                        )
+                    }
+                }
+
+                // ------------------- Entrar com Apple -------------------
+                get("/apple") {
+                    if (!appleConfigurado()) {
+                        call.respond(
+                            HttpStatusCode.NotImplemented,
+                            ErroResposta("Login com Apple não configurado. Defina APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID e APPLE_PRIVATE_KEY (ver README).")
+                        )
+                        return@get
+                    }
+                    val state = OAuthState.gerar()
+                    val redirectUri = "${baseUrl()}/api/auth/apple/callback"
+                    call.respondRedirect(AppleOAuth.urlAutorizacao(env("APPLE_CLIENT_ID")!!, redirectUri, state))
+                }
+
+                post("/apple/callback") {
+                    val params = call.receiveParameters()
+                    val code = params["code"]
+                    val state = params["state"]
+                    val erro = params["error"]
+                    if (erro != null) {
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta("Login com Apple cancelado ou negado."))
+                        return@post
+                    }
+                    if (code.isNullOrBlank() || !OAuthState.consumir(state)) {
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta("Sessão de login inválida ou expirada. Tente novamente."))
+                        return@post
+                    }
+                    try {
+                        val clientId = env("APPLE_CLIENT_ID")!!
+                        val clientSecret = AppleOAuth.gerarClientSecret(
+                            env("APPLE_TEAM_ID")!!,
+                            env("APPLE_KEY_ID")!!,
+                            clientId,
+                            env("APPLE_PRIVATE_KEY")!!
+                        )
+                        val idToken = AppleOAuth.trocarCodigo(
+                            clientId, clientSecret, code, "${baseUrl()}/api/auth/apple/callback"
+                        )
+                        val appleUser = AppleOAuth.validarIdToken(idToken, clientId)
+                            ?: throw RuntimeException("id_token da Apple inválido.")
+                        val email = appleUser.email?.lowercase()
+                            ?: throw RuntimeException("A Apple não informou o e-mail.")
+                        val usuarioId = Database.criarOuBuscarUsuarioOAuth(
+                            "apple", appleUser.sub, email, true
+                        )
+                        val token = Database.criarSessao(usuarioId)
+                        call.respondRedirect("/#token=$token")
+                    } catch (e: Exception) {
+                        call.application.environment.log.error("Falha no callback da Apple", e)
+                        call.respond(
+                            HttpStatusCode.BadGateway,
+                            ErroResposta("Não foi possível concluir o login com Apple. Tente novamente.")
+                        )
+                    }
+                }
+            }
+
+            // ------------------------- Rotas protegidas -------------------------
+            // Tudo abaixo exige sessão válida (Authorization: Bearer <token>)
+            // e só enxerga os registros do próprio usuário.
             get("/resumo") {
-                call.respond(Database.obterResumo())
+                val usuarioId = call.exigirAuth() ?: return@get
+                call.respond(Database.obterResumo(usuarioId))
             }
 
             get("/registros") {
+                val usuarioId = call.exigirAuth() ?: return@get
                 val query = call.request.queryParameters["q"] ?: ""
                 val status = call.request.queryParameters["status"] ?: "Todos"
                 val sort = call.request.queryParameters["sort"] ?: "recentes"
@@ -71,21 +449,23 @@ fun Application.configureApp() {
                     call.respond(HttpStatusCode.BadRequest, ErroResposta(erroPaginacao))
                     return@get
                 }
-                call.respond(Database.listar(query, status, sort, paginacao))
+                call.respond(Database.listar(query, status, sort, paginacao, usuarioId))
             }
 
             post("/registros") {
+                val usuarioId = call.exigirAuth() ?: return@post
                 val input = call.receive<RegistroInput>()
                 val erro = Validacao.validar(input)
                 if (erro != null) {
                     call.respond(HttpStatusCode.BadRequest, ErroResposta(erro))
                     return@post
                 }
-                val criado = Database.inserir(input)
+                val criado = Database.inserir(input, usuarioId)
                 call.respond(HttpStatusCode.Created, criado)
             }
 
             put("/registros/{id}") {
+                val usuarioId = call.exigirAuth() ?: return@put
                 val id = call.parameters["id"]?.toLongOrNull()
                 if (id == null) {
                     call.respond(HttpStatusCode.BadRequest, ErroResposta("ID inválido."))
@@ -97,7 +477,7 @@ fun Application.configureApp() {
                     call.respond(HttpStatusCode.BadRequest, ErroResposta(erro))
                     return@put
                 }
-                val atualizado = Database.atualizar(id, input)
+                val atualizado = Database.atualizar(id, input, usuarioId)
                 if (atualizado == null) {
                     call.respond(HttpStatusCode.NotFound, ErroResposta("Registro não encontrado."))
                 } else {
@@ -106,12 +486,13 @@ fun Application.configureApp() {
             }
 
             delete("/registros/{id}") {
+                val usuarioId = call.exigirAuth() ?: return@delete
                 val id = call.parameters["id"]?.toLongOrNull()
                 if (id == null) {
                     call.respond(HttpStatusCode.BadRequest, ErroResposta("ID inválido."))
                     return@delete
                 }
-                if (Database.excluir(id)) {
+                if (Database.excluir(id, usuarioId)) {
                     call.respond(HttpStatusCode.OK, mapOf("ok" to true))
                 } else {
                     call.respond(HttpStatusCode.NotFound, ErroResposta("Registro não encontrado."))
@@ -119,7 +500,8 @@ fun Application.configureApp() {
             }
 
             get("/exportar-csv") {
-                val bytes = Database.exportarCsvBytes()
+                val usuarioId = call.exigirAuth() ?: return@get
+                val bytes = Database.exportarCsvBytes(usuarioId)
                 val filename = "clientes-vendas-${LocalDate.now()}.csv"
                 call.response.header(
                     HttpHeaders.ContentDisposition,
@@ -127,7 +509,10 @@ fun Application.configureApp() {
                 )
                 call.respondBytes(bytes, ContentType.Text.CSV.withCharset(Charsets.UTF_8))
             }
-
         }
     }
 }
+
+private fun appleConfigurado(): Boolean =
+    env("APPLE_CLIENT_ID") != null && env("APPLE_TEAM_ID") != null &&
+        env("APPLE_KEY_ID") != null && env("APPLE_PRIVATE_KEY") != null

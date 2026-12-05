@@ -15,8 +15,11 @@ Produção: https://app-backend-em-kotlin-production.up.railway.app
 └── src/
     └── main/
         ├── kotlin/com/vendaflow/
-        │   ├── Application.kt  # servidor Ktor e rotas /api
-        │   ├── Database.kt     # SQLite (registros, resumo, CSV)
+        │   ├── Application.kt  # servidor Ktor, rotas /api e /api/auth
+        │   ├── Database.kt     # SQLite (registros, resumo, CSV, usuários, sessões)
+        │   ├── Auth.kt         # PBKDF2, tokens, códigos, JWT, rate limit
+        │   ├── Email.kt        # envio do código de verificação (Resend)
+        │   ├── OAuth.kt        # Entrar com Google e Entrar com Apple
         │   ├── Validacao.kt    # validação de RegistroInput
         │   ├── Paginacao.kt    # paginação de GET /api/registros
         │   └── CsvUtils.kt     # escape de células do CSV
@@ -43,10 +46,83 @@ gradle test
 
 - `PORT` (padrão `8080`)
 - `DB_PATH` (padrão `vendaflow.db`): aponte para um volume para persistir os dados no Railway.
+- `APP_BASE_URL` (opcional): URL pública do app, ex.: `https://app-backend-em-kotlin-production.up.railway.app`. Usada nas URIs de redirecionamento do Google/Apple. Sem ela, o padrão é `http://localhost:$PORT`.
 - `GET /health` para healthcheck. Responde `{"status": "ok"}`.
 
 O banco começa vazio: não há dados de exemplo. Cadastre seus clientes reais
 pela interface (aba Novo Cadastro) — os registros ficam salvos no SQLite.
+
+## Autenticação
+
+O app tem login: **e-mail + senha (com verificação por código)**,
+**Entrar com Google** e **Entrar com Apple**. Sem login, nenhuma rota
+`/api/*` funciona (só `/health` e as rotas `/api/auth/*` são públicas).
+Cada usuário só vê os próprios registros — o token vai no header
+`Authorization: Bearer <token>` e vale por 30 dias.
+
+Senhas usam PBKDF2-HMAC-SHA256 (210.000 iterações, salt aleatório) e nunca
+são guardadas em texto claro. O token de sessão também não é guardado em
+texto claro (só o hash SHA-256). As rotas `/api/auth/*` têm rate limit de
+10 tentativas por IP+e-mail a cada 15 minutos (429 ao estourar).
+
+> **Atenção:** registros criados antes da autenticação (com `usuario_id`
+> NULL) não aparecem para nenhum usuário depois do login. A produção atual
+> tem 0 registros, então não há perda.
+
+### Variáveis de ambiente da autenticação
+
+| Variável | Obrigatória? | Para quê |
+| --- | --- | --- |
+| `RESEND_API_KEY` | Para enviar e-mail de verdade | Chave da API do [Resend](https://resend.com) para o código de verificação |
+| `RESEND_FROM` | Não (padrão `VendaFlow <onboarding@resend.dev>`) | Remetente do e-mail de verificação |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Para o login com Google | Credenciais OAuth do Google Cloud |
+| `APPLE_CLIENT_ID` | Para o login com Apple | Service ID do Sign in with Apple |
+| `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | Para o login com Apple | Team ID, Key ID e o conteúdo PEM da chave `.p8` (aceita `\n` escapado) |
+
+Sem `RESEND_API_KEY`, o envio fica em **modo dev**: o código de
+verificação é registrado no log do servidor com o aviso
+`EMAIL NÃO CONFIGURADO — modo dev`. O código nunca vai na resposta da
+API. **Nunca use o modo dev em produção.** Sem as chaves do Google/Apple,
+os endpoints respondem 501 e o frontend desabilita os botões ("em breve").
+
+SMTP não foi implementado (o projeto não tem javax.mail e a preferência é
+não baixar libs novas); use o Resend para enviar os códigos.
+
+### Como criar as credenciais do Google (grátis)
+
+1. Acesse o [Google Cloud Console](https://console.cloud.google.com/) e crie um projeto (ex.: `VendaFlow`).
+2. Em **APIs e serviços > Tela de consentimento OAuth**, configure o app (tipo Externo) e publique-o (ou adicione seu e-mail como usuário de teste enquanto estiver em modo de teste).
+3. Em **APIs e serviços > Credenciais > Criar credenciais > ID do cliente OAuth**, escolha **Aplicativo da Web**.
+4. Em **URIs de redirecionamento autorizadas**, adicione exatamente:
+   `https://app-backend-em-kotlin-production.up.railway.app/api/auth/google/callback`
+   (para testar localmente, adicione também `http://localhost:8080/api/auth/google/callback` e ajuste `APP_BASE_URL`).
+5. Copie o **ID do cliente** e o **Segredo do cliente** para as variáveis `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no Railway.
+
+### Como criar as credenciais da Apple (conta paga, US$ 99/ano)
+
+Pré-requisito: conta **Apple Developer Program** ativa (paga). Sem ela
+não dá para criar o Service ID nem a chave — e o login com Apple não pode
+ser testado.
+
+1. Em [developer.apple.com](https://developer.apple.com/account), vá em **Certificates, Identifiers & Profiles > Identifiers** e crie um **App ID** (ex.: `com.vendaflow.app`) com a capability **Sign in with Apple**.
+2. Crie um **Services ID** (ex.: `com.vendaflow.app`) com **Sign in with Apple** habilitado; em **Configure**, coloque o domínio do app e a URL de retorno:
+   `https://app-backend-em-kotlin-production.up.railway.app/api/auth/apple/callback`
+3. Em **Keys**, crie uma chave com **Sign in with Apple** habilitado, vincule-a ao App ID e **baixe o arquivo `.p8` uma única vez** (a Apple não mostra de novo). Anote o **Key ID** e o **Team ID** (no canto superior da conta).
+4. No Railway, defina `APPLE_CLIENT_ID` (o Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID` e `APPLE_PRIVATE_KEY` (o conteúdo inteiro do `.p8`, incluindo `-----BEGIN PRIVATE KEY-----`).
+
+Sobre o e-mail da Apple: o usuário pode escolher ocultar o e-mail e a
+Apple devolve um endereço relay privado (`...@privaterelay.appleid.com`) —
+ele é aceito como está. O `id_token` é validado no servidor (assinatura
+RS256 com as chaves públicas da Apple, `iss`, `aud` e `exp`).
+
+### Como configurar o envio de e-mail (Resend)
+
+1. Crie uma conta no [Resend](https://resend.com) (o plano gratuito cobre o uso inicial).
+2. Em **API Keys**, crie uma chave e copie para `RESEND_API_KEY` no Railway.
+3. Opcional: verifique um domínio próprio e defina `RESEND_FROM` com ele
+   (ex.: `VendaFlow <contato@seudominio.com>`). Sem domínio verificado, o
+   remetente padrão `onboarding@resend.dev` só envia para o e-mail da
+   própria conta Resend.
 
 ## Endpoints
 
@@ -54,12 +130,28 @@ pela interface (aba Novo Cadastro) — os registros ficam salvos no SQLite.
 | --- | --- | --- |
 | GET | `/health` | Healthcheck |
 | GET | `/` | Frontend (index.html) |
-| GET | `/api/resumo` | Resumo do dashboard |
-| GET | `/api/registros` | Lista registros (ver paginação abaixo) |
-| POST | `/api/registros` | Cria um registro |
-| PUT | `/api/registros/{id}` | Atualiza um registro |
-| DELETE | `/api/registros/{id}` | Exclui um registro |
-| GET | `/api/exportar-csv` | Exporta todos os registros em CSV |
+| GET | `/api/auth/config` | Diz se Google, Apple e e-mail estão configurados |
+| POST | `/api/auth/registrar` | Cria conta com e-mail + senha e envia o código (201) |
+| POST | `/api/auth/verificar` | Confirma o código de 6 dígitos e devolve a sessão |
+| POST | `/api/auth/login` | Entra com e-mail + senha (403 se o e-mail não foi confirmado) |
+| POST | `/api/auth/reenviar-codigo` | Envia um novo código (mín. 60s entre envios) |
+| POST | `/api/auth/logout` | Revoga a sessão atual (exige login) |
+| GET | `/api/auth/eu` | Dados do usuário logado (exige login) |
+| GET | `/api/auth/google` | Inicia o login com Google (501 sem credenciais) |
+| GET | `/api/auth/google/callback` | Callback do Google (cria a sessão e volta com `#token=...`) |
+| GET | `/api/auth/apple` | Inicia o login com Apple (501 sem credenciais) |
+| POST | `/api/auth/apple/callback` | Callback da Apple (form_post; cria a sessão e volta com `#token=...`) |
+| GET | `/api/resumo` | Resumo do dashboard (exige login; só os registros do usuário) |
+| GET | `/api/registros` | Lista registros (ver paginação abaixo; exige login) |
+| POST | `/api/registros` | Cria um registro (exige login) |
+| PUT | `/api/registros/{id}` | Atualiza um registro (exige login; só os próprios) |
+| DELETE | `/api/registros/{id}` | Exclui um registro (exige login; só os próprios) |
+| GET | `/api/exportar-csv` | Exporta todos os registros em CSV (exige login) |
+
+Toda rota `/api/*` (exceto `/health` e `/api/auth/*`) exige o header
+`Authorization: Bearer <token>` e responde 401 sem sessão válida. O
+código de verificação tem 6 dígitos, vale 10 minutos e no máximo
+5 tentativas.
 
 ### Paginação de GET /api/registros
 
