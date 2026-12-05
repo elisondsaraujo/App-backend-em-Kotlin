@@ -233,6 +233,39 @@ class AuthTest {
         assertTrue(Database.excluir(idRegistroB, idB))
     }
 
+    // ------------------------- Envio de e-mail (Resend) -------------------------
+
+    @Test
+    fun `sem RESEND_API_KEY o envio fica em modo dev`() {
+        // Sem a chave no ambiente de teste, configurado() é falso e o
+        // envio não tenta falar com o Resend.
+        if (!EnvioEmail.configurado()) {
+            assertEquals(
+                EnvioEmail.Resultado.ModoDev,
+                EnvioEmail.enviarCodigo(emailUnico("dev"), "123456")
+            )
+        }
+    }
+
+    @Test
+    fun `mostrarCodigoNoLog e falso sem a flag`() {
+        // O ambiente de teste não define DEV_MOSTRAR_CODIGO.
+        assertFalse(EnvioEmail.mostrarCodigoNoLog())
+    }
+
+    @Test
+    fun `aviso de modo dev sem a flag nao expoe codigo nem e-mail`() {
+        val aviso = EnvioEmail.avisoModoDev("alguem@exemplo.com", "123456")
+        assertFalse(aviso.contains("123456"))
+        assertFalse(aviso.contains("alguem@exemplo.com"))
+        assertTrue(aviso.contains("não registrado no log"))
+    }
+
+    @Test
+    fun `aviso de modo dev menciona a flag`() {
+        assertTrue(EnvioEmail.avisoModoDev("a@b.com", "000000").contains("DEV_MOSTRAR_CODIGO"))
+    }
+
     // ------------------------- JWT / Apple -------------------------
 
     private fun jwtRs256(

@@ -19,9 +19,11 @@ import java.net.URL
  * é não baixar libs novas. Se um dia houver SMTP, as envs seriam
  * SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS/SMTP_FROM.
  *
- * Sem RESEND_API_KEY, o envio fica em MODO DEV: o código é registrado no
- * log do servidor com aviso explícito. O código NUNCA vai na resposta da
- * API. Não use o modo dev em produção.
+ * Sem RESEND_API_KEY, o envio fica em MODO DEV: o código NÃO é
+ * registrado no log por padrão (ver [avisoModoDev]). Para teste local,
+ * defina DEV_MOSTRAR_CODIGO=true e o código passa a ser registrado no
+ * log do servidor com aviso explícito — nunca ative isso em produção.
+ * O código NUNCA vai na resposta da API. Não use o modo dev em produção.
  */
 object EnvioEmail {
     sealed interface Resultado {
@@ -33,17 +35,34 @@ object EnvioEmail {
     fun configurado(): Boolean =
         !System.getenv("RESEND_API_KEY").isNullOrBlank()
 
+    /**
+     * O código de verificação só aparece no log quando o teste local pede
+     * explicitamente (DEV_MOSTRAR_CODIGO=true). Em produção — e em qualquer
+     * lugar sem a flag — o log traz só o aviso genérico, sem o código e sem
+     * o e-mail do usuário.
+     */
+    fun mostrarCodigoNoLog(): Boolean =
+        System.getenv("DEV_MOSTRAR_CODIGO")?.equals("true", ignoreCase = true) == true
+
+    /** Mensagem do modo dev: com o código só quando [mostrarCodigoNoLog]. */
+    fun avisoModoDev(email: String, codigo: String): String =
+        if (mostrarCodigoNoLog()) {
+            "AVISO: EMAIL NÃO CONFIGURADO — modo dev. " +
+                "Código de verificação para $email: $codigo"
+        } else {
+            "AVISO: EMAIL NÃO CONFIGURADO — modo dev. " +
+                "Código de verificação não registrado no log. " +
+                "Defina DEV_MOSTRAR_CODIGO=true apenas em teste local."
+        }
+
     /** Envia o código de 6 dígitos para [email]. */
     fun enviarCodigo(email: String, codigo: String): Resultado {
         val apiKey = System.getenv("RESEND_API_KEY")?.takeIf { it.isNotBlank() }
         if (apiKey == null) {
             // MODO DEV: sem provedor configurado. O código vai para o log do
-            // servidor (nunca para a resposta da API) para o fluxo poder ser
-            // testado localmente. Nunca use assim em produção.
-            println(
-                "AVISO: EMAIL NÃO CONFIGURADO — modo dev. " +
-                    "Código de verificação para $email: $codigo"
-            )
+            // servidor só com DEV_MOSTRAR_CODIGO=true (teste local); sem a
+            // flag, só o aviso genérico. Nunca para a resposta da API.
+            println(avisoModoDev(email, codigo))
             return Resultado.ModoDev
         }
         val remetente = System.getenv("RESEND_FROM")?.takeIf { it.isNotBlank() }
