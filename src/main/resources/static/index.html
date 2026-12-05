@@ -44,9 +44,17 @@
     html { -webkit-text-size-adjust: 100%; }
     html, body { overflow-x: clip; }
 
+    /* Fundo do dashboard como na foto de referência: gradiente suave
+       lavanda/azul-claro com blobs azul-claros nos cantos (topo direito
+       e base direita), só com CSS — nenhum asset externo. */
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: var(--bg-app);
+      background:
+        radial-gradient(560px 380px at 94% -6%, rgba(147, 197, 253, 0.55), rgba(147, 197, 253, 0) 70%),
+        radial-gradient(520px 420px at 98% 106%, rgba(165, 180, 252, 0.5), rgba(165, 180, 252, 0) 70%),
+        radial-gradient(420px 300px at -6% 108%, rgba(191, 219, 254, 0.4), rgba(191, 219, 254, 0) 70%),
+        linear-gradient(165deg, #eef1ff 0%, #e3e9ff 38%, #dde8ff 70%, #e8efff 100%);
+      background-attachment: fixed;
       color: var(--text-primary);
       line-height: 1.5;
       display: flex;
@@ -234,6 +242,8 @@
     .btn-danger { background: var(--danger); color: #fff; }
     .btn-danger:hover { background: #dc2626; }
     .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; }
+    /* Botão "Ver todos" do card de Últimos Registros: pill, como na foto. */
+    .btn-pill { border-radius: 999px; padding: 8px 16px; font-size: 13px; background: #f1f5f9; border-color: transparent; }
 
     /* Alvos de toque sem delay de duplo toque no celular. */
     .btn, .nav-btn, .fab-menu, .menu-item, .icon-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -245,9 +255,11 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
+    /* Dashboard como na foto de referência: grid de 2 colunas, cards
+       brancos com raio maior e sombra suave. */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(2, 1fr);
       gap: 18px;
       margin-bottom: 24px;
     }
@@ -259,17 +271,63 @@
       box-shadow: var(--shadow);
     }
 
-    .kpi-card { padding: 20px; display: flex; flex-direction: column; gap: 8px; }
-    .kpi-header { display: flex; justify-content: space-between; align-items: center; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
-    .kpi-icon { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
-    .kpi-value { font-size: clamp(20px, 2.4vw, 26px); font-weight: 700; overflow-wrap: anywhere; }
-    .kpi-sub { font-size: 12px; color: var(--text-muted); }
+    /* Card KPI: ícone em quadrado com gradiente azul à esquerda, texto
+       à direita, e uma onda azul bem sutil no canto inferior direito. */
+    .kpi-card {
+      padding: 22px 20px;
+      display: flex; flex-direction: row; align-items: center; gap: 16px;
+      position: relative; overflow: hidden;
+      border-radius: 24px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    .kpi-card::after {
+      content: "";
+      position: absolute; right: -28px; bottom: -16px;
+      width: 150px; height: 72px;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 72'%3E%3Cpath d='M0 46 Q 35 14 75 40 T 150 34 L 150 72 L 0 72 Z' fill='%23dbeafe'/%3E%3C/svg%3E") no-repeat center / cover;
+      opacity: 0.65;
+      pointer-events: none;
+    }
+    .kpi-icon {
+      width: 56px; height: 56px; border-radius: 16px;
+      background: linear-gradient(135deg, #60a5fa, #4f46e5);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 6px 14px rgba(79, 70, 229, 0.35);
+      position: relative; z-index: 1;
+    }
+    .kpi-icon svg { width: 28px; height: 28px; color: #ffffff; }
+    .kpi-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; z-index: 1; }
+    .kpi-title { font-size: 14px; color: var(--text-secondary); font-weight: 500; }
+    .kpi-value { font-size: clamp(20px, 2.4vw, 26px); font-weight: 800; overflow-wrap: anywhere; }
+    /* Barrinha vertical azul na frente do subtítulo, como na foto. */
+    .kpi-sub { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
+    .kpi-sub::before { content: ""; width: 3px; height: 14px; border-radius: 2px; background: #3b82f6; flex-shrink: 0; }
 
-    .charts-grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 20px; margin-bottom: 24px; }
-    .chart-card { padding: 22px; }
-    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+    .chart-card { padding: 22px; border-radius: 24px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05); }
+    .card-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .card-header-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    /* Quadrado com gradiente azul dos cabeçalhos (gráficos e recentes). */
+    .card-icon {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: linear-gradient(135deg, #60a5fa, #4f46e5);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 6px 14px rgba(79, 70, 229, 0.3);
+    }
+    .card-icon svg { width: 24px; height: 24px; color: #ffffff; }
     .card-title { font-size: 16px; font-weight: 700; }
     .card-subtitle { font-size: 13px; color: var(--text-muted); }
+    /* Caixa interna cinza-clara do estado vazio dos gráficos. */
+    .chart-empty {
+      background: #f1f5f9; border-radius: 16px; padding: 32px 16px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      color: var(--text-secondary); text-align: center; font-size: 14px;
+    }
+    .chart-empty svg { width: 28px; height: 28px; color: #94a3b8; }
+    .recent-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--text-muted); text-align: center; padding: 28px 16px; }
+    .recent-empty svg { width: 30px; height: 30px; color: #94a3b8; }
 
     .donut-layout { display: flex; align-items: center; justify-content: space-around; gap: 20px; flex-wrap: wrap; }
     .legend-list { display: flex; flex-direction: column; gap: 12px; min-width: 180px; }
@@ -387,6 +445,12 @@
       .content { padding: 16px 16px calc(var(--tabbar-height) + 48px); }
       .kpi-grid { gap: 12px; }
       .kpi-card { padding: 16px; }
+      /* Ícone e valor menores no celular para o valor em R$ caber em 2 colunas. */
+      .kpi-icon { width: 44px; height: 44px; border-radius: 12px; }
+      .kpi-icon svg { width: 22px; height: 22px; }
+      .kpi-value { font-size: 19px; }
+      .card-icon { width: 40px; height: 40px; border-radius: 12px; }
+      .card-icon svg { width: 20px; height: 20px; }
       .chart-card { padding: 18px; }
       .toolbar { padding: 14px 16px; }
       .toolbar-filters { flex-direction: column; }
@@ -451,33 +515,48 @@
       <section class="view active" id="view-dashboard">
         <div class="kpi-grid">
           <div class="card kpi-card">
-            <div class="kpi-header"><span>Receita Concluída</span></div>
-            <div class="kpi-value" id="kpi-receita">R$ 0,00</div>
-            <div class="kpi-sub" id="kpi-receita-sub">0 vendas concluídas</div>
+            <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="20" x2="6" y2="14"/><line x1="12" y1="20" x2="12" y2="8"/><line x1="18" y1="20" x2="18" y2="11"/></svg></div>
+            <div class="kpi-body">
+              <div class="kpi-title">Total de Vendas</div>
+              <div class="kpi-value" id="kpi-receita">R$ 0,00</div>
+              <div class="kpi-sub" id="kpi-receita-sub">0 vendas realizadas</div>
+            </div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-header"><span>Em Aberto (Pendente + Neg.)</span></div>
-            <div class="kpi-value" id="kpi-aberto">R$ 0,00</div>
-            <div class="kpi-sub" id="kpi-aberto-sub">0 registros em andamento</div>
+            <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><rect x="2" y="11" width="20" height="2" fill="currentColor" stroke="none"/></svg></div>
+            <div class="kpi-body">
+              <div class="kpi-title">Total de Faturamento ( Bruto )</div>
+              <div class="kpi-value" id="kpi-aberto">R$ 0,00</div>
+              <div class="kpi-sub" id="kpi-aberto-sub">Valor bruto vendido</div>
+            </div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-header"><span>Total de Registros</span></div>
-            <div class="kpi-value" id="kpi-total">0</div>
-            <div class="kpi-sub" id="kpi-total-sub">Soma geral: R$ 0,00</div>
+            <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></svg></div>
+            <div class="kpi-body">
+              <div class="kpi-title">Total de Rejeições</div>
+              <div class="kpi-value" id="kpi-total">0</div>
+              <div class="kpi-sub" id="kpi-total-sub">Compras não aceitas</div>
+            </div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-header"><span>Ticket Médio (Ativos)</span></div>
-            <div class="kpi-value" id="kpi-ticket">R$ 0,00</div>
-            <div class="kpi-sub">Exceto canceladas</div>
+            <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="2" y="2" width="20" height="20" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.5v7l6-3.5-6-3.5Z"/></svg></div>
+            <div class="kpi-body">
+              <div class="kpi-title">Ticket Médio ( Bruto )</div>
+              <div class="kpi-value" id="kpi-ticket">R$ 0,00</div>
+              <div class="kpi-sub">Valor médio por venda</div>
+            </div>
           </div>
         </div>
 
         <div class="charts-grid">
           <div class="card chart-card">
             <div class="card-header">
-              <div>
-                <div class="card-title">Distribuição por Status</div>
-                <div class="card-subtitle">Quantidade de clientes por etapa</div>
+              <div class="card-header-main">
+                <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg></div>
+                <div>
+                  <div class="card-title">Distribuição por Status</div>
+                  <div class="card-subtitle">Veja a distribuição das suas vendas</div>
+                </div>
               </div>
             </div>
             <div class="donut-layout" id="chart-donut-container"></div>
@@ -485,22 +564,28 @@
 
           <div class="card chart-card">
             <div class="card-header">
-              <div>
-                <div class="card-title">Volume Financeiro por Status</div>
-                <div class="card-subtitle">Total em R$ acumulado no SQLite</div>
+              <div class="card-header-main">
+                <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg></div>
+                <div>
+                  <div class="card-title">Volume Financeiro por Status</div>
+                  <div class="card-subtitle">Veja o volume de cada status</div>
+                </div>
               </div>
             </div>
             <div id="chart-bars-container"></div>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" style="border-radius: 24px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05);">
           <div class="card-header" style="padding: 20px 22px 0 22px;">
-            <div>
-              <div class="card-title">Últimos Registros</div>
-              <div class="card-subtitle">Movimentações mais recentes no banco SQLite</div>
+            <div class="card-header-main">
+              <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
+              <div>
+                <div class="card-title">Últimos Registros</div>
+                <div class="card-subtitle">Últimas vendas realizadas em sua conta</div>
+              </div>
             </div>
-            <button class="btn btn-outline btn-sm" id="btn-see-all">Ver todos</button>
+            <button class="btn btn-outline btn-pill" id="btn-see-all">Ver todos →</button>
           </div>
           <div class="table-container" style="margin-top: 12px;">
             <table>
@@ -756,16 +841,23 @@
         const resumo = await apiFetch("/api/resumo");
         document.getElementById("sidebar-count").textContent = `${resumo.totalRegistros} reg.`;
 
+        // Mapeamento dos cards do dashboard (foto de referência). Os campos
+        // valorEmAberto, qtdEmAberto e ticketMedio da API deixam de ser
+        // exibidos nestes cards: o faturamento usa a soma geral, as
+        // rejeições são a quantidade de Cancelada em porStatus e o ticket
+        // médio bruto é somaGeral / totalRegistros (0 se não há registros).
         document.getElementById("kpi-receita").textContent = formatBRL(resumo.receitaConcluida);
-        document.getElementById("kpi-receita-sub").textContent = `${resumo.qtdConcluida} venda(s) concluída(s)`;
+        document.getElementById("kpi-receita-sub").textContent = `${resumo.qtdConcluida} vendas realizadas`;
 
-        document.getElementById("kpi-aberto").textContent = formatBRL(resumo.valorEmAberto);
-        document.getElementById("kpi-aberto-sub").textContent = `${resumo.qtdEmAberto} em andamento`;
+        document.getElementById("kpi-aberto").textContent = formatBRL(resumo.somaGeral);
+        document.getElementById("kpi-aberto-sub").textContent = "Valor bruto vendido";
 
-        document.getElementById("kpi-total").textContent = resumo.totalRegistros;
-        document.getElementById("kpi-total-sub").textContent = `Soma geral: ${formatBRL(resumo.somaGeral)}`;
+        const canceladas = (resumo.porStatus.find((s) => s.status === "Cancelada") || { quantidade: 0 }).quantidade;
+        document.getElementById("kpi-total").textContent = canceladas;
+        document.getElementById("kpi-total-sub").textContent = "Compras não aceitas";
 
-        document.getElementById("kpi-ticket").textContent = formatBRL(resumo.ticketMedio);
+        const ticketBruto = resumo.totalRegistros > 0 ? resumo.somaGeral / resumo.totalRegistros : 0;
+        document.getElementById("kpi-ticket").textContent = formatBRL(ticketBruto);
 
         renderDonutChart(resumo.totalRegistros, resumo.porStatus);
         renderBarChart(resumo.totalRegistros, resumo.porStatus);
@@ -778,7 +870,7 @@
     function renderDonutChart(total, porStatus) {
       const container = document.getElementById("chart-donut-container");
       if (total === 0) {
-        container.innerHTML = `<div class="empty-state" style="padding: 28px 0; width: 100%;"><p>Sem registros para exibir.</p></div>`;
+        container.innerHTML = `<div class="chart-empty" style="width: 100%;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="23" y1="6" x2="13.5" y2="15.5"/><line x1="17" y1="6" x2="9.5" y2="13.5"/><line x1="11" y1="6" x2="3.5" y2="13.5"/><line x1="2" y1="22" x2="22" y2="22"/></svg><p>Sem registros para exibir</p></div>`;
         return;
       }
 
@@ -831,7 +923,7 @@
     function renderBarChart(total, porStatus) {
       const container = document.getElementById("chart-bars-container");
       if (total === 0) {
-        container.innerHTML = `<div class="empty-state" style="padding: 28px 0;"><p>Cadastre vendas para visualizar.</p></div>`;
+        container.innerHTML = `<div class="chart-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><rect x="2" y="11" width="20" height="2" fill="currentColor" stroke="none"/></svg><p>Confira nessas próximas seções</p></div>`;
         return;
       }
 
@@ -862,7 +954,7 @@
     function renderRecentList(recentes) {
       const tbody = document.getElementById("recent-tbody");
       if (recentes.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color: var(--text-muted); padding: 28px;">Nenhum registro cadastrado.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="4"><div class="recent-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg><p>Nenhum registro encontrado</p></div></td></tr>`;
         return;
       }
 
