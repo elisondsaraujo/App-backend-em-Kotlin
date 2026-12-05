@@ -1,0 +1,344 @@
+package com.vendaflow
+
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.sql.SQLException
+import java.util.Base64
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Testes de autenticação. Os testes de banco usam o DB_PATH definido na
+ * hora de rodar o JUnit (um arquivo temporário), com e-mails únicos por
+ * teste — nunca tocam no banco de produção.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class AuthTest {
+
+    @BeforeAll
+    fun prepararBanco() {
+        Database.init()
+    }
+
+    private fun emailUnico(prefixo: String) =
+        "$prefixo-${System.nanoTime()}@exemplo.com"
+
+    // ------------------------- Senhas (PBKDF2) -------------------------
+
+    @Test
+    fun `hash e verificacao de senha`() {
+        val hash = Senhas.hash("senha-secreta-123")
+        assertTrue(hash.startsWith("pbkdf2\$210000\$"))
+        assertTrue(Senhas.verificar("senha-secreta-123", hash))
+        assertFalse(Senhas.verificar("senha-errada", hash))
+        assertFalse(Senhas.verificar("", hash))
+    }
+
+    @Test
+    fun `dois hashes da mesma senha sao diferentes (salt aleatorio)`() {
+        val h1 = Senhas.hash("mesma-senha")
+        val h2 = Senhas.hash("mesma-senha")
+        assertNotEquals(h1, h2)
+        assertTrue(Senhas.verificar("mesma-senha", h1))
+        assertTrue(Senhas.verificar("mesma-senha", h2))
+    }
+
+    @Test
+    fun `hash invalido nao verifica`() {
+        assertFalse(Senhas.verificar("qualquer", "lixo"))
+        assertFalse(Senhas.verificar("qualquer", ""))
+        assertFalse(Senhas.verificar("qualquer", "pbkdf2\$1\$a\$b"))
+    }
+
+    // ------------------------- Tokens de sessão -------------------------
+
+    @Test
+    fun `tokens sao unicos e o hash e deterministico`() {
+        val t1 = Tokens.gerar()
+        val t2 = Tokens.gerar()
+        assertNotEquals(t1, t2)
+        assertEquals(Tokens.hash(t1), Tokens.hash(t1))
+        assertNotEquals(Tokens.hash(t1), Tokens.hash(t2))
+        assertNotEquals(t1, Tokens.hash(t1))
+        assertTrue(t1.length >= 40)
+    }
+
+    // ------------------------- Códigos de verificação -------------------------
+
+    @Test
+    fun `codigo tem 6 digitos e o hash confere`() {
+        val codigo = Codigos.gerar()
+        assertEquals(6, codigo.length)
+        assertTrue(codigo.all { it.isDigit() })
+        assertEquals(Codigos.hash(codigo), Codigos.hash(codigo))
+        assertNotEquals(Codigos.hash(codigo), Codigos.hash("000000"))
+    }
+
+    // ------------------------- Rate limit -------------------------
+
+    @Test
+    fun `rate limit bloqueia apos o maximo e libera na proxima janela`() {
+        RateLimit.limpar()
+        val chave = "teste-${System.nanoTime()}"
+        repeat(3) { assertTrue(RateLimit.tentar(chave, 3, 200)) }
+        assertFalse(RateLimit.tentar(chave, 3, 200))
+        Thread.sleep(250)
+        assertTrue(RateLimit.tentar(chave, 3, 200))
+    }
+
+    // ------------------------- Validação de e-mail -------------------------
+
+    @Test
+    fun `sintaxe de e-mail`() {
+        assertTrue(EmailUtil.sintaxeValida("ana@empresa.com.br"))
+        assertFalse(EmailUtil.sintaxeValida("sem-arroba"))
+        assertFalse(EmailUtil.sintaxeValida("a@b"))
+        assertFalse(EmailUtil.sintaxeValida("a b@c.com"))
+        assertFalse(EmailUtil.sintaxeValida("a".repeat(155) + "@exemplo.com"))
+    }
+
+    @Test
+    fun `dominio sem MX ou com DNS indisponivel nunca retorna OK`() {
+        // Em produção (DNS funcionando) um domínio inventado não tem MX.
+        // Nesta VM o DNS é bloqueado e o resultado é ERRO_DNS — os dois
+        // são aceitáveis aqui; o que não pode acontecer é dizer que existe.
+        val resultado = EmailUtil.verificarDominio("alguem@dominio-inventado-xyz-98765.com")
+        assertTrue(resultado == EmailUtil.DominioStatus.SEM_MX || resultado == EmailUtil.DominioStatus.ERRO_DNS)
+    }
+
+    // ------------------------- Usuários e sessões (banco) -------------------------
+
+    @Test
+    fun `criar e buscar usuario por e-mail`() {
+        val email = emailUnico("usuario")
+        val id = Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
+        val usuario = Database.buscarUsuarioPorEmail(email)
+        assertNotNull(usuario)
+        assertEquals(id, usuario.id)
+        assertEquals("email", usuario.provider)
+        assertFalse(usuario.emailVerificado)
+        assertEquals(email, Database.buscarUsuarioPorId(id)?.email)
+    }
+
+    @Test
+    fun `e-mail duplicado e rejeitado`() {
+        val email = emailUnico("duplicado")
+        Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
+        assertFailsWith<SQLException> {
+            Database.criarUsuarioEmail(email, Senhas.hash("outra-senha"))
+        }
+    }
+
+    @Test
+    fun `sessao valida, expirada e revogada`() {
+        val email = emailUnico("sessao")
+        val id = Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
+        val token = Database.criarSessao(id)
+        val sessao = Database.buscarSessao(token)
+        assertNotNull(sessao)
+        assertEquals(id, sessao.usuarioId)
+
+        assertNull(Database.buscarSessao("token-que-nao-existe"))
+
+        val tokenExpirado = Database.criarSessaoComExpiracao(id, System.currentTimeMillis() - 1000)
+        assertNull(Database.buscarSessao(tokenExpirado))
+
+        Database.revogarSessao(token)
+        assertNull(Database.buscarSessao(token))
+    }
+
+    @Test
+    fun `marcar e-mail verificado e buscar hash da senha`() {
+        val email = emailUnico("verificado")
+        val id = Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
+        assertFalse(Database.buscarUsuarioPorEmail(email)!!.emailVerificado)
+        Database.marcarEmailVerificado(id)
+        assertTrue(Database.buscarUsuarioPorEmail(email)!!.emailVerificado)
+        val hash = Database.buscarSenhaHash(id)
+        assertNotNull(hash)
+        assertTrue(Senhas.verificar("senha12345", hash))
+    }
+
+    @Test
+    fun `usuario OAuth e criado uma vez e reutilizado`() {
+        val email = emailUnico("oauth")
+        val id1 = Database.criarOuBuscarUsuarioOAuth("google", "sub-123", email, true)
+        val id2 = Database.criarOuBuscarUsuarioOAuth("google", "sub-123", email, true)
+        assertEquals(id1, id2)
+        val usuario = Database.buscarUsuarioPorId(id1)!!
+        assertEquals("google", usuario.provider)
+        assertEquals("sub-123", usuario.providerId)
+        assertTrue(usuario.emailVerificado)
+        // Conta OAuth não tem senha.
+        assertNull(Database.buscarSenhaHash(id1))
+    }
+
+    // ------------------------- Códigos de verificação (banco) -------------------------
+
+    @Test
+    fun `salvar, buscar, tentativas e consumir codigo`() {
+        val email = emailUnico("codigo")
+        assertNull(Database.buscarCodigo(email))
+        Database.salvarCodigo(email, Codigos.hash("123456"), System.currentTimeMillis() + 600_000)
+        val salvo = Database.buscarCodigo(email)
+        assertNotNull(salvo)
+        assertEquals(Codigos.hash("123456"), salvo.codigoHash)
+        assertEquals(0, salvo.tentativas)
+        Database.registrarTentativaCodigo(email)
+        Database.registrarTentativaCodigo(email)
+        assertEquals(2, Database.buscarCodigo(email)!!.tentativas)
+        Database.consumirCodigo(email)
+        assertNull(Database.buscarCodigo(email))
+    }
+
+    // ------------------------- Isolamento por usuário -------------------------
+
+    @Test
+    fun `usuario A nao ve registros de B`() {
+        val emailA = emailUnico("alice")
+        val emailB = emailUnico("bob")
+        val idA = Database.criarUsuarioEmail(emailA, Senhas.hash("senha12345"))
+        val idB = Database.criarUsuarioEmail(emailB, Senhas.hash("senha12345"))
+
+        Database.inserir(RegistroInput("Cliente de A", "a@exemplo.com", "(11) 99999-0001", 100.0, "Concluída"), idA)
+        Database.inserir(RegistroInput("Cliente de B", "b@exemplo.com", "(11) 99999-0002", 200.0, "Pendente"), idB)
+
+        val listaA = Database.listar("", "Todos", "recentes", null, idA)
+        assertEquals(1, listaA.size)
+        assertEquals("Cliente de A", listaA[0].nome)
+
+        val listaB = Database.listar("", "Todos", "recentes", null, idB)
+        assertEquals(1, listaB.size)
+        assertEquals("Cliente de B", listaB[0].nome)
+
+        val resumoA = Database.obterResumo(idA)
+        assertEquals(1, resumoA.totalRegistros)
+        assertEquals(100.0, resumoA.somaGeral, 0.001)
+        val resumoB = Database.obterResumo(idB)
+        assertEquals(1, resumoB.totalRegistros)
+        assertEquals(200.0, resumoB.somaGeral, 0.001)
+
+        // A não consegue atualizar nem excluir o registro de B.
+        val idRegistroB = listaB[0].id
+        assertNull(Database.atualizar(idRegistroB, RegistroInput("Invadido", "x@exemplo.com", "(11) 99999-0003", 1.0, "Pendente"), idA))
+        assertFalse(Database.excluir(idRegistroB, idA))
+        assertTrue(Database.excluir(idRegistroB, idB))
+    }
+
+    // ------------------------- JWT / Apple -------------------------
+
+    private fun jwtRs256(
+        headerJson: String,
+        payloadJson: String,
+        chavePrivada: java.security.PrivateKey
+    ): String {
+        val enc = Base64.getUrlEncoder().withoutPadding()
+        val h = enc.encodeToString(headerJson.toByteArray(Charsets.UTF_8))
+        val p = enc.encodeToString(payloadJson.toByteArray(Charsets.UTF_8))
+        val sig = Signature.getInstance("SHA256withRSA").apply {
+            initSign(chavePrivada)
+            update("$h.$p".toByteArray(Charsets.UTF_8))
+        }
+        return "$h.$p.${enc.encodeToString(sig.sign())}"
+    }
+
+    @Test
+    fun `id_token da Apple valido, adulterado, com aud errado e expirado`() {
+        val par = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val chaves = mapOf("kid-teste" to par.public)
+        val agoraSeg = System.currentTimeMillis() / 1000
+        val payloadBase = { exp: Long, aud: String ->
+            """{"iss":"https://appleid.apple.com","aud":"$aud","exp":$exp,"sub":"apple-sub-1","email":"pessoa@privaterelay.appleid.com"}"""
+        }
+        val valido = jwtRs256(
+            """{"alg":"RS256","kid":"kid-teste","typ":"JWT"}""",
+            payloadBase(agoraSeg + 3600, "com.vendaflow.app"),
+            par.private
+        )
+        val usuario = AppleOAuth.validarIdToken(valido, "com.vendaflow.app") { chaves }
+        assertNotNull(usuario)
+        assertEquals("apple-sub-1", usuario.sub)
+        assertEquals("pessoa@privaterelay.appleid.com", usuario.email)
+
+        // Adulterado: troca o PRIMEIRO caractere da assinatura. (Trocar o
+        // último não serve: ele só carrega 2 bits significativos e os 4
+        // bits de padding, que o decodificador ignora — a assinatura
+        // continuaria válida quando o último char fosse 'A'.)
+        val partes = valido.split(".")
+        val primeiro = partes[2].first()
+        val adulterado = "${partes[0]}.${partes[1]}.${if (primeiro == 'A') 'B' else 'A'}${partes[2].drop(1)}"
+        assertNull(AppleOAuth.validarIdToken(adulterado, "com.vendaflow.app") { chaves })
+
+        // Aud errado.
+        val audErrado = jwtRs256(
+            """{"alg":"RS256","kid":"kid-teste","typ":"JWT"}""",
+            payloadBase(agoraSeg + 3600, "outro-app"),
+            par.private
+        )
+        assertNull(AppleOAuth.validarIdToken(audErrado, "com.vendaflow.app") { chaves })
+
+        // Expirado.
+        val expirado = jwtRs256(
+            """{"alg":"RS256","kid":"kid-teste","typ":"JWT"}""",
+            payloadBase(agoraSeg - 10, "com.vendaflow.app"),
+            par.private
+        )
+        assertNull(AppleOAuth.validarIdToken(expirado, "com.vendaflow.app") { chaves })
+
+        // Kid desconhecido.
+        val outroKid = jwtRs256(
+            """{"alg":"RS256","kid":"kid-que-nao-existe","typ":"JWT"}""",
+            payloadBase(agoraSeg + 3600, "com.vendaflow.app"),
+            par.private
+        )
+        assertNull(AppleOAuth.validarIdToken(outroKid, "com.vendaflow.app") { chaves })
+    }
+
+    @Test
+    fun `client_secret da Apple e um JWT ES256 assinado`() {
+        val par = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+        val pem = "-----BEGIN PRIVATE KEY-----\n" +
+            Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(par.private.encoded) +
+            "\n-----END PRIVATE KEY-----\n"
+        val secret = AppleOAuth.gerarClientSecret("TEAM123", "KEY123", "com.vendaflow.app", pem)
+        val partes = secret.split(".")
+        assertEquals(3, partes.size)
+        val payload = JwtUtil.decodificarPayload(secret)
+        assertNotNull(payload)
+        assertEquals("TEAM123", payload["iss"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content })
+        assertEquals("com.vendaflow.app", payload["sub"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content })
+        val assinatura = Base64.getUrlDecoder().decode(partes[2])
+        assertTrue(
+            JwtUtil.verificarEs256(
+                "${partes[0]}.${partes[1]}".toByteArray(Charsets.UTF_8),
+                assinatura,
+                par.public
+            )
+        )
+    }
+
+    @Test
+    fun `conversao DER para cru e de volta (ES256)`() {
+        val par = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+        val dados = "teste-es256".toByteArray(Charsets.UTF_8)
+        val der = Signature.getInstance("SHA256withECDSA").apply {
+            initSign(par.private)
+            update(dados)
+        }.sign()
+        val cru = JwtUtil.derParaCru(der)
+        assertEquals(64, cru.size)
+        assertTrue(JwtUtil.verificarEs256(dados, cru, par.public))
+        // DER -> cru -> DER assina o mesmo conteúdo.
+        val derDeVolta = JwtUtil.cruParaDer(cru)
+        val sig = Signature.getInstance("SHA256withECDSA").apply { initVerify(par.public); update(dados) }
+        assertTrue(sig.verify(derDeVolta))
+    }
+}

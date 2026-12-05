@@ -96,7 +96,276 @@ object Database {
                 // listar(): filtro por status e ordenação por created_at.
                 st.execute("CREATE INDEX IF NOT EXISTS idx_registros_status ON registros(status)")
                 st.execute("CREATE INDEX IF NOT EXISTS idx_registros_created_at ON registros(created_at)")
+                st.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS usuarios (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        email TEXT UNIQUE NOT NULL,
+                        senha_hash TEXT,
+                        provider TEXT NOT NULL,
+                        provider_id TEXT,
+                        email_verificado INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                st.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS sessoes (
+                        token_hash TEXT PRIMARY KEY,
+                        usuario_id INTEGER NOT NULL,
+                        expira_em INTEGER NOT NULL,
+                        created_at INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                st.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS codigos_verificacao (
+                        email TEXT PRIMARY KEY,
+                        codigo_hash TEXT NOT NULL,
+                        expira_em INTEGER NOT NULL,
+                        tentativas INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                st.execute("CREATE INDEX IF NOT EXISTS idx_sessoes_usuario ON sessoes(usuario_id)")
             }
+
+            // Coluna de dono dos registros. O SQLite não tem IF NOT EXISTS
+            // para ADD COLUMN, então checamos via PRAGMA table_info.
+            val temUsuarioId = conn.createStatement().use { st ->
+                st.executeQuery("PRAGMA table_info(registros)").use { rs ->
+                    var achou = false
+                    while (rs.next()) {
+                        if (rs.getString("name") == "usuario_id") achou = true
+                    }
+                    achou
+                }
+            }
+            if (!temUsuarioId) {
+                conn.createStatement().use { st ->
+                    st.execute("ALTER TABLE registros ADD COLUMN usuario_id INTEGER")
+                }
+                conn.createStatement().use { st ->
+                    st.execute("CREATE INDEX IF NOT EXISTS idx_registros_usuario ON registros(usuario_id)")
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Autenticação: usuários, sessões e códigos de verificação.
+    //
+    // A senha NUNCA é guardada em texto claro (só o hash PBKDF2) e o token
+    // de sessão NUNCA é guardado em texto claro (só o hash SHA-256).
+    // ------------------------------------------------------------------
+
+    data class Usuario(
+        val id: Long,
+        val email: String,
+        val provider: String,
+        val providerId: String?,
+        val emailVerificado: Boolean,
+        val createdAt: Long
+    )
+
+    data class Sessao(val usuarioId: Long, val expiraEm: Long)
+
+    data class CodigoVerificacao(
+        val email: String,
+        val codigoHash: String,
+        val expiraEm: Long,
+        val tentativas: Int,
+        val createdAt: Long
+    )
+
+    private fun java.sql.ResultSet.toUsuario() = Usuario(
+        id = getLong("id"),
+        email = getString("email"),
+        provider = getString("provider"),
+        providerId = getString("provider_id"),
+        emailVerificado = getInt("email_verificado") == 1,
+        createdAt = getLong("created_at")
+    )
+
+    /** Cria um usuário de e-mail + senha. O e-mail já vem normalizado (minúsculas). */
+    fun criarUsuarioEmail(email: String, senhaHash: String): Long = withConnection { conn ->
+        val sql = "INSERT INTO usuarios (email, senha_hash, provider, provider_id, email_verificado, created_at) " +
+            "VALUES (?, ?, 'email', NULL, 0, ?)"
+        conn.prepareStatement(sql).use { ps ->
+            ps.setString(1, email)
+            ps.setString(2, senhaHash)
+            ps.setLong(3, System.currentTimeMillis())
+            ps.executeUpdate()
+        }
+        conn.createStatement().use { st ->
+            st.executeQuery("SELECT last_insert_rowid()").use { rs ->
+                rs.next()
+                rs.getLong(1)
+            }
+        }
+    }
+
+    /**
+     * Localiza ou cria um usuário de OAuth (Google/Apple).
+     * Primeiro por provider+provider_id; se não existir, por e-mail
+     * (o e-mail vindo do Google/Apple é confiável, então vincular pelo
+     * e-mail evita duplicar a conta de quem já se cadastrou por e-mail).
+     * Retorna o id do usuário.
+     */
+    fun criarOuBuscarUsuarioOAuth(
+        provider: String,
+        providerId: String,
+        email: String,
+        emailVerificado: Boolean
+    ): Long = withConnection { conn ->
+        val porProvider = conn.prepareStatement(
+            "SELECT id FROM usuarios WHERE provider = ? AND provider_id = ?"
+        ).use { ps ->
+            ps.setString(1, provider)
+            ps.setString(2, providerId)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.getLong("id") else null }
+        }
+        if (porProvider != null) return@withConnection porProvider
+        val porEmail = buscarUsuarioPorEmail(email)
+        if (porEmail != null) return@withConnection porEmail.id
+        val sql = "INSERT INTO usuarios (email, senha_hash, provider, provider_id, email_verificado, created_at) " +
+            "VALUES (?, NULL, ?, ?, ?, ?)"
+        conn.prepareStatement(sql).use { ps ->
+            ps.setString(1, email)
+            ps.setString(2, provider)
+            ps.setString(3, providerId)
+            ps.setInt(4, if (emailVerificado) 1 else 0)
+            ps.setLong(5, System.currentTimeMillis())
+            ps.executeUpdate()
+        }
+        conn.createStatement().use { st ->
+            st.executeQuery("SELECT last_insert_rowid()").use { rs ->
+                rs.next()
+                rs.getLong(1)
+            }
+        }
+    }
+
+    fun buscarUsuarioPorEmail(email: String): Usuario? = withConnection { conn ->
+        conn.prepareStatement("SELECT id, email, provider, provider_id, email_verificado, created_at FROM usuarios WHERE email = ?").use { ps ->
+            ps.setString(1, email)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.toUsuario() else null }
+        }
+    }
+
+    fun buscarUsuarioPorId(id: Long): Usuario? = withConnection { conn ->
+        conn.prepareStatement("SELECT id, email, provider, provider_id, email_verificado, created_at FROM usuarios WHERE id = ?").use { ps ->
+            ps.setLong(1, id)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.toUsuario() else null }
+        }
+    }
+
+    /** Retorna o hash da senha do usuário (ou null se não tem senha — OAuth). */
+    fun buscarSenhaHash(usuarioId: Long): String? = withConnection { conn ->
+        conn.prepareStatement("SELECT senha_hash FROM usuarios WHERE id = ?").use { ps ->
+            ps.setLong(1, usuarioId)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.getString("senha_hash") else null }
+        }
+    }
+
+    fun marcarEmailVerificado(usuarioId: Long) = withConnection { conn ->
+        conn.prepareStatement("UPDATE usuarios SET email_verificado = 1 WHERE id = ?").use { ps ->
+            ps.setLong(1, usuarioId)
+            ps.executeUpdate()
+        }
+    }
+
+    /**
+     * Cria uma sessão e devolve o token em texto claro (para entregar ao
+     * cliente UMA vez). No banco fica só o hash SHA-256 do token.
+     */
+    fun criarSessao(usuarioId: Long, duracaoMs: Long = 30L * 24 * 60 * 60 * 1000): String =
+        criarSessaoComExpiracao(usuarioId, System.currentTimeMillis() + duracaoMs)
+
+    /** Como [criarSessao], mas com expiração explícita (usado nos testes). */
+    fun criarSessaoComExpiracao(usuarioId: Long, expiraEm: Long): String = withConnection { conn ->
+        val token = Tokens.gerar()
+        conn.prepareStatement(
+            "INSERT INTO sessoes (token_hash, usuario_id, expira_em, created_at) VALUES (?, ?, ?, ?)"
+        ).use { ps ->
+            ps.setString(1, Tokens.hash(token))
+            ps.setLong(2, usuarioId)
+            ps.setLong(3, expiraEm)
+            ps.setLong(4, System.currentTimeMillis())
+            ps.executeUpdate()
+        }
+        token
+    }
+
+    /** Valida o token (Bearer) e devolve a sessão, ou null se inválido/expirado. */
+    fun buscarSessao(token: String): Sessao? = withConnection { conn ->
+        conn.prepareStatement("SELECT usuario_id, expira_em FROM sessoes WHERE token_hash = ?").use { ps ->
+            ps.setString(1, Tokens.hash(token))
+            ps.executeQuery().use { rs ->
+                if (!rs.next()) return@withConnection null
+                val sessao = Sessao(rs.getLong("usuario_id"), rs.getLong("expira_em"))
+                if (sessao.expiraEm <= System.currentTimeMillis()) null else sessao
+            }
+        }
+    }
+
+    fun revogarSessao(token: String) = withConnection { conn ->
+        conn.prepareStatement("DELETE FROM sessoes WHERE token_hash = ?").use { ps ->
+            ps.setString(1, Tokens.hash(token))
+            ps.executeUpdate()
+        }
+    }
+
+    /** Salva (substituindo) o código de verificação de um e-mail. */
+    fun salvarCodigo(email: String, codigoHash: String, expiraEm: Long) = withConnection { conn ->
+        conn.prepareStatement(
+            "INSERT INTO codigos_verificacao (email, codigo_hash, expira_em, tentativas, created_at) " +
+                "VALUES (?, ?, ?, 0, ?) " +
+                "ON CONFLICT(email) DO UPDATE SET codigo_hash = excluded.codigo_hash, " +
+                "expira_em = excluded.expira_em, tentativas = 0, created_at = excluded.created_at"
+        ).use { ps ->
+            ps.setString(1, email)
+            ps.setString(2, codigoHash)
+            ps.setLong(3, expiraEm)
+            ps.setLong(4, System.currentTimeMillis())
+            ps.executeUpdate()
+        }
+    }
+
+    fun buscarCodigo(email: String): CodigoVerificacao? = withConnection { conn ->
+        conn.prepareStatement(
+            "SELECT email, codigo_hash, expira_em, tentativas, created_at FROM codigos_verificacao WHERE email = ?"
+        ).use { ps ->
+            ps.setString(1, email)
+            ps.executeQuery().use { rs ->
+                if (!rs.next()) null
+                else CodigoVerificacao(
+                    rs.getString("email"),
+                    rs.getString("codigo_hash"),
+                    rs.getLong("expira_em"),
+                    rs.getInt("tentativas"),
+                    rs.getLong("created_at")
+                )
+            }
+        }
+    }
+
+    fun registrarTentativaCodigo(email: String) = withConnection { conn ->
+        conn.prepareStatement(
+            "UPDATE codigos_verificacao SET tentativas = tentativas + 1 WHERE email = ?"
+        ).use { ps ->
+            ps.setString(1, email)
+            ps.executeUpdate()
+        }
+    }
+
+    fun consumirCodigo(email: String) = withConnection { conn ->
+        conn.prepareStatement("DELETE FROM codigos_verificacao WHERE email = ?").use { ps ->
+            ps.setString(1, email)
+            ps.executeUpdate()
         }
     }
 
@@ -106,14 +375,19 @@ object Database {
      * aplica LIMIT/OFFSET — os valores de LIMIT/OFFSET são inteiros já
      * validados por [Paginacao.parse], nunca texto do usuário.
      */
+    /**
+     * Lista SOMENTE os registros do usuário dono ([usuarioId]). Registros
+     * antigos com usuario_id NULL não aparecem para ninguém.
+     */
     fun listar(
         query: String,
         status: String,
         sort: String,
-        paginacao: Paginacao? = null
+        paginacao: Paginacao? = null,
+        usuarioId: Long
     ): List<RegistroVenda> = withConnection { conn ->
-        val sql = StringBuilder("SELECT $COLS FROM registros WHERE 1=1")
-        val params = mutableListOf<Any>()
+        val sql = StringBuilder("SELECT $COLS FROM registros WHERE usuario_id = ?")
+        val params = mutableListOf<Any>(usuarioId)
 
         if (query.isNotBlank()) {
             sql.append(" AND (LOWER(nome) LIKE ? OR LOWER(email) LIKE ? OR LOWER(telefone) LIKE ?)")
@@ -146,6 +420,7 @@ object Database {
             params.forEachIndexed { idx, value ->
                 when (value) {
                     is Int -> ps.setInt(idx + 1, value)
+                    is Long -> ps.setLong(idx + 1, value)
                     else -> ps.setString(idx + 1, value.toString())
                 }
             }
@@ -161,9 +436,9 @@ object Database {
         }
     }
 
-    fun inserir(input: RegistroInput): RegistroVenda = withConnection { conn ->
+    fun inserir(input: RegistroInput, usuarioId: Long): RegistroVenda = withConnection { conn ->
         val now = System.currentTimeMillis()
-        val sql = "INSERT INTO registros (nome, email, telefone, valor, status, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+        val sql = "INSERT INTO registros (nome, email, telefone, valor, status, created_at, usuario_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
         conn.prepareStatement(sql).use { ps ->
             ps.setString(1, input.nome.trim())
             ps.setString(2, input.email.trim())
@@ -171,6 +446,7 @@ object Database {
             ps.setDouble(4, input.valor)
             ps.setString(5, input.status)
             ps.setLong(6, now)
+            ps.setLong(7, usuarioId)
             ps.executeUpdate()
         }
 
@@ -192,8 +468,8 @@ object Database {
         )
     }
 
-    fun atualizar(id: Long, input: RegistroInput): RegistroVenda? = withConnection { conn ->
-        val sql = "UPDATE registros SET nome = ?, email = ?, telefone = ?, valor = ?, status = ? WHERE id = ?"
+    fun atualizar(id: Long, input: RegistroInput, usuarioId: Long): RegistroVenda? = withConnection { conn ->
+        val sql = "UPDATE registros SET nome = ?, email = ?, telefone = ?, valor = ?, status = ? WHERE id = ? AND usuario_id = ?"
         val affected = conn.prepareStatement(sql).use { ps ->
             ps.setString(1, input.nome.trim())
             ps.setString(2, input.email.trim())
@@ -201,12 +477,14 @@ object Database {
             ps.setDouble(4, input.valor)
             ps.setString(5, input.status)
             ps.setLong(6, id)
+            ps.setLong(7, usuarioId)
             ps.executeUpdate()
         }
         if (affected == 0) return@withConnection null
 
-        conn.prepareStatement("SELECT id, nome, email, telefone, valor, status, created_at FROM registros WHERE id = ?").use { ps ->
+        conn.prepareStatement("SELECT id, nome, email, telefone, valor, status, created_at FROM registros WHERE id = ? AND usuario_id = ?").use { ps ->
             ps.setLong(1, id)
+            ps.setLong(2, usuarioId)
             ps.executeQuery().use { rs ->
                 if (!rs.next()) null
                 else rs.toRegistro()
@@ -214,18 +492,20 @@ object Database {
         }
     }
 
-    fun excluir(id: Long): Boolean = withConnection { conn ->
-        conn.prepareStatement("DELETE FROM registros WHERE id = ?").use { ps ->
+    fun excluir(id: Long, usuarioId: Long): Boolean = withConnection { conn ->
+        conn.prepareStatement("DELETE FROM registros WHERE id = ? AND usuario_id = ?").use { ps ->
             ps.setLong(1, id)
+            ps.setLong(2, usuarioId)
             ps.executeUpdate() > 0
         }
     }
 
-    fun obterResumo(): ResumoDashboard = withConnection { conn ->
+    fun obterResumo(usuarioId: Long): ResumoDashboard = withConnection { conn ->
         val statsMap = mutableMapOf<String, Pair<Int, Double>>()
-        val groupSql = "SELECT status, COUNT(*) AS qtd, COALESCE(SUM(valor), 0.0) AS total FROM registros GROUP BY status"
-        conn.createStatement().use { st ->
-            st.executeQuery(groupSql).use { rs ->
+        val groupSql = "SELECT status, COUNT(*) AS qtd, COALESCE(SUM(valor), 0.0) AS total FROM registros WHERE usuario_id = ? GROUP BY status"
+        conn.prepareStatement(groupSql).use { ps ->
+            ps.setLong(1, usuarioId)
+            ps.executeQuery().use { rs ->
                 while (rs.next()) {
                     statsMap[rs.getString("status")] = rs.getInt("qtd") to rs.getDouble("total")
                 }
@@ -251,9 +531,10 @@ object Database {
         val ticketMedio = if (qtdAtivos > 0) valorAtivos / qtdAtivos else 0.0
 
         val recentes = mutableListOf<RegistroVenda>()
-        val recentSql = "SELECT id, nome, email, telefone, valor, status, created_at FROM registros ORDER BY created_at DESC, id DESC LIMIT 5"
-        conn.createStatement().use { st ->
-            st.executeQuery(recentSql).use { rs ->
+        val recentSql = "SELECT id, nome, email, telefone, valor, status, created_at FROM registros WHERE usuario_id = ? ORDER BY created_at DESC, id DESC LIMIT 5"
+        conn.prepareStatement(recentSql).use { ps ->
+            ps.setLong(1, usuarioId)
+            ps.executeQuery().use { rs ->
                 while (rs.next()) {
                     recentes.add(
                         rs.toRegistro()
@@ -275,8 +556,8 @@ object Database {
         )
     }
 
-    fun exportarCsvBytes(): ByteArray {
-        val todos = listar(query = "", status = "Todos", sort = "recentes")
+    fun exportarCsvBytes(usuarioId: Long): ByteArray {
+        val todos = listar(query = "", status = "Todos", sort = "recentes", usuarioId = usuarioId)
         val sdf = SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR"))
 
         val header = listOf("ID", "Nome", "E-mail", "Telefone", "Valor (R$)", "Status", "Data de Cadastro")

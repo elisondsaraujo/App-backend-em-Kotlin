@@ -494,9 +494,103 @@
       .two-line-menu { max-height: calc(100dvh - 200px); }
       .content { padding-bottom: calc(var(--tabbar-height) + 32px); }
     }
+
+    /* ---------------- Tela de login / verificação ----------------
+       Sem token, o app some (main-wrapper, tab bar e fab-menu) e só a
+       tela de login aparece. O token fica em localStorage. */
+    #auth-screen { display: none; min-height: 100dvh; align-items: center; justify-content: center; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); }
+    body.logged-out #auth-screen { display: flex; }
+    body.logged-out .main-wrapper,
+    body.logged-out .tabbar,
+    body.logged-out .fab-menu,
+    body.logged-out .two-line-menu,
+    body.logged-out .menu-backdrop { display: none !important; }
+    .auth-card { width: 100%; max-width: 420px; padding: 28px 24px; border-radius: 24px; }
+    .auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .auth-brand .brand-icon { width: 48px; height: 48px; font-size: 18px; border-radius: 14px; }
+    .auth-title { font-size: 22px; font-weight: 700; }
+    .auth-subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
+    .oauth-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: #ffffff; border: 1px solid var(--border); border-radius: 14px; padding: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); cursor: pointer; min-height: 48px; }
+    .oauth-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
+    .oauth-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .oauth-btn + .oauth-btn { margin-top: 10px; }
+    .auth-divider { display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: 13px; margin: 20px 0 16px; }
+    .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .auth-error { display: none; color: var(--danger-text); background: var(--danger-bg); border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
+    .auth-error.show { display: block; }
+    .auth-toggle { background: none; border: none; color: var(--primary); font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px; }
+    .auth-toggle-row { text-align: center; margin-top: 8px; color: var(--text-secondary); font-size: 14px; }
+    .auth-link { background: none; border: none; color: var(--primary); font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px; }
+    .auth-link:disabled { opacity: 0.5; cursor: not-allowed; }
+    #verify-code { letter-spacing: 8px; font-size: 22px; text-align: center; font-weight: 700; }
+    .verify-actions { display: flex; flex-direction: column; gap: 8px; align-items: center; margin-top: 12px; }
   </style>
 </head>
 <body>
+
+  <!-- Tela de login (fora da tab bar): aparece quando não há token.
+       Botões Google/Apple, formulário e-mail + senha e tela de código. -->
+  <div id="auth-screen">
+    <div class="card auth-card" id="login-screen">
+      <div class="auth-brand">
+        <div class="brand-icon" aria-hidden="true">VF</div>
+        <div>
+          <div class="auth-title">Entrar no VendaFlow</div>
+          <div class="auth-subtitle">Acesse com sua conta para ver seus registros.</div>
+        </div>
+      </div>
+
+      <button class="oauth-btn" id="btn-google" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.2 3.7-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.1-6.8-5.1L1.3 17.2C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.3 6.8C.5 8.4 0 10.1 0 12s.5 3.6 1.3 5.2l3.9-2.9z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.8l3.9 2.9c.9-2.9 3.6-5 6.8-5z"/></svg>
+        <span>Continuar com Google</span>
+      </button>
+      <button class="oauth-btn" id="btn-apple" type="button">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.05 12.54c-.03-2.89 2.36-4.27 2.47-4.34-1.35-1.97-3.44-2.24-4.18-2.27-1.78-.18-3.47 1.05-4.37 1.05-.9 0-2.29-1.02-3.77-1-1.94.03-3.72 1.13-4.72 2.86-2.01 3.49-.51 8.66 1.45 11.5.96 1.39 2.1 2.94 3.6 2.88 1.45-.06 2-.93 3.74-.93s2.24.93 3.77.9c1.56-.03 2.55-1.41 3.5-2.8 1.1-1.61 1.55-3.17 1.58-3.25-.04-.02-3.03-1.16-3.06-4.6zM14.14 4.6c.8-.97 1.34-2.32 1.19-3.66-1.15.05-2.55.77-3.38 1.74-.74.86-1.39 2.23-1.22 3.55 1.29.1 2.6-.65 3.41-1.63z"/></svg>
+        <span>Continuar com Apple</span>
+      </button>
+
+      <div class="auth-divider">ou</div>
+
+      <div class="auth-error" id="login-erro" role="alert"></div>
+      <form id="login-form">
+        <div class="form-grid" style="grid-template-columns: 1fr;">
+          <div class="form-group full">
+            <label for="login-email">E-mail *</label>
+            <input type="email" id="login-email" required placeholder="voce@exemplo.com" autocomplete="email" />
+          </div>
+          <div class="form-group full">
+            <label for="login-senha">Senha *</label>
+            <input type="password" id="login-senha" required minlength="8" placeholder="Mínimo 8 caracteres" autocomplete="current-password" />
+          </div>
+        </div>
+        <div class="form-actions" style="margin-top: 16px;">
+          <button type="submit" class="btn btn-primary" id="btn-auth-submit" style="flex: 1;">Entrar</button>
+        </div>
+      </form>
+      <p class="auth-toggle-row"><span id="auth-toggle-text">Não tem conta?</span>
+        <button class="auth-toggle" id="btn-auth-toggle" type="button">Criar conta</button>
+      </p>
+    </div>
+
+    <div class="card auth-card" id="verify-screen" style="display: none;">
+      <div class="auth-title">Confirme seu e-mail</div>
+      <p class="auth-subtitle">Enviamos um código de 6 dígitos para <strong id="verify-email-label"></strong>. Ele expira em 10 minutos.</p>
+      <div class="auth-error" id="verify-erro" role="alert"></div>
+      <form id="verify-form">
+        <div class="form-group full">
+          <label for="verify-code">Código de verificação *</label>
+          <input type="text" id="verify-code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" />
+        </div>
+        <div class="form-actions" style="margin-top: 16px;">
+          <button type="submit" class="btn btn-primary" id="btn-verify-submit" style="flex: 1;">Confirmar e entrar</button>
+        </div>
+      </form>
+      <div class="verify-actions">
+        <button class="auth-link" id="btn-verify-resend" type="button">Reenviar código</button>
+        <button class="auth-link" id="btn-verify-voltar" type="button">Voltar para o login</button>
+      </div>
+    </div>
+  </div>
 
   <div class="main-wrapper">
     <header class="topbar">
@@ -733,6 +827,13 @@
         <span class="menu-line-2">Baixar todos os registros em planilha</span>
       </span>
     </button>
+    <button class="menu-item" id="btn-logout" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Sair</span>
+        <span class="menu-line-2" id="auth-user-email">Encerrar a sessão atual</span>
+      </span>
+    </button>
     <div class="menu-item" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
       <span class="menu-lines">
@@ -799,18 +900,33 @@
       setTimeout(() => toast.remove(), 3000);
     };
 
+    // ---------------- Autenticação ----------------
+    // O token de sessão fica em localStorage e vai em toda chamada à API
+    // como Authorization: Bearer. Sem token, só a tela de login aparece.
+    // Um 401 numa rota protegida limpa o token e volta para o login.
+    const TOKEN_KEY = "vf_token";
+    const getToken = () => localStorage.getItem(TOKEN_KEY);
+    const setToken = (t) => localStorage.setItem(TOKEN_KEY, t);
+    const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+
     async function apiFetch(url, options = {}) {
-      const res = await fetch(url, {
-        headers: { "Content-Type": "application/json" },
-        ...options
-      });
+      const headers = { "Content-Type": "application/json" };
+      const token = getToken();
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch(url, { ...options, headers: { ...headers, ...(options.headers || {}) } });
       if (!res.ok) {
+        if (res.status === 401 && !url.startsWith("/api/auth")) {
+          clearToken();
+          mostrarLogin();
+        }
         let errMsg = "Erro ao comunicar com o servidor.";
         try {
           const data = await res.json();
           if (data.erro) errMsg = data.erro;
         } catch {}
-        throw new Error(errMsg);
+        const err = new Error(errMsg);
+        err.status = res.status;
+        throw err;
       }
       return res.json();
     }
@@ -1105,7 +1221,15 @@
 
     document.getElementById("btn-export-csv").addEventListener("click", async () => {
       try {
-        const res = await fetch("/api/exportar-csv");
+        const headers = {};
+        const token = getToken();
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const res = await fetch("/api/exportar-csv", { headers });
+        if (res.status === 401) {
+          clearToken();
+          mostrarLogin();
+          throw new Error("Faça login para continuar.");
+        }
         if (!res.ok) throw new Error("Falha ao exportar CSV.");
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
@@ -1222,8 +1346,186 @@
     // Exportar fecha o menu ao escolher o item (o download já foi iniciado).
     document.getElementById("btn-export-csv").addEventListener("click", closeMenu);
 
+    // ---------------- Login / verificação / OAuth ----------------
+    let authMode = "login"; // "login" | "registrar"
+    let verifyEmail = "";
 
-    loadDashboard();
+    function mostrarLogin() {
+      document.body.classList.add("logged-out");
+      document.getElementById("login-screen").style.display = "block";
+      document.getElementById("verify-screen").style.display = "none";
+    }
+
+    function mostrarVerify(email) {
+      verifyEmail = email;
+      document.getElementById("verify-email-label").textContent = email;
+      document.getElementById("verify-erro").classList.remove("show");
+      document.getElementById("login-screen").style.display = "none";
+      document.getElementById("verify-screen").style.display = "block";
+      document.getElementById("verify-code").focus();
+    }
+
+    async function mostrarApp() {
+      document.body.classList.remove("logged-out");
+      try {
+        const eu = await apiFetch("/api/auth/eu");
+        document.getElementById("auth-user-email").textContent = eu.email;
+      } catch (e) {
+        document.getElementById("auth-user-email").textContent = "Encerrar a sessão atual";
+      }
+      switchView("dashboard");
+    }
+
+    function mostrarErroLogin(msg) {
+      const el = document.getElementById("login-erro");
+      el.textContent = msg;
+      el.classList.add("show");
+    }
+
+    function mostrarErroVerify(msg) {
+      const el = document.getElementById("verify-erro");
+      el.textContent = msg;
+      el.classList.add("show");
+    }
+
+    document.getElementById("btn-auth-toggle").addEventListener("click", () => {
+      authMode = authMode === "login" ? "registrar" : "login";
+      document.getElementById("btn-auth-submit").textContent = authMode === "login" ? "Entrar" : "Criar conta";
+      document.getElementById("auth-toggle-text").textContent = authMode === "login" ? "Não tem conta?" : "Já tem conta?";
+      document.getElementById("btn-auth-toggle").textContent = authMode === "login" ? "Criar conta" : "Entrar";
+      document.getElementById("login-erro").classList.remove("show");
+    });
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("login-email").value.trim();
+      const senha = document.getElementById("login-senha").value;
+      document.getElementById("login-erro").classList.remove("show");
+      try {
+        if (authMode === "registrar") {
+          const res = await apiFetch("/api/auth/registrar", {
+            method: "POST",
+            body: JSON.stringify({ email, senha })
+          });
+          showToast(res.mensagem || "Cadastro criado. Confira seu e-mail.");
+          mostrarVerify(email);
+        } else {
+          const data = await apiFetch("/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ email, senha })
+          });
+          setToken(data.token);
+          await mostrarApp();
+        }
+      } catch (err) {
+        // 403 = e-mail não confirmado: vai para a tela de código.
+        if (err.status === 403) {
+          showToast("Confirme seu e-mail com o código enviado.");
+          mostrarVerify(email);
+          return;
+        }
+        mostrarErroLogin(err.message);
+      }
+    });
+
+    document.getElementById("verify-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const codigo = document.getElementById("verify-code").value.trim();
+      document.getElementById("verify-erro").classList.remove("show");
+      try {
+        const data = await apiFetch("/api/auth/verificar", {
+          method: "POST",
+          body: JSON.stringify({ email: verifyEmail, codigo })
+        });
+        setToken(data.token);
+        showToast("E-mail confirmado. Bem-vindo(a)!");
+        await mostrarApp();
+      } catch (err) {
+        mostrarErroVerify(err.message);
+      }
+    });
+
+    document.getElementById("btn-verify-resend").addEventListener("click", async () => {
+      try {
+        await apiFetch("/api/auth/reenviar-codigo", {
+          method: "POST",
+          body: JSON.stringify({ email: verifyEmail })
+        });
+        showToast("Novo código enviado para seu e-mail.");
+      } catch (err) {
+        mostrarErroVerify(err.message);
+      }
+    });
+
+    document.getElementById("btn-verify-voltar").addEventListener("click", mostrarLogin);
+
+    document.getElementById("btn-google").addEventListener("click", () => {
+      window.location.href = "/api/auth/google";
+    });
+
+    document.getElementById("btn-apple").addEventListener("click", () => {
+      window.location.href = "/api/auth/apple";
+    });
+
+    document.getElementById("btn-logout").addEventListener("click", async () => {
+      closeMenu();
+      try {
+        await apiFetch("/api/auth/logout", { method: "POST" });
+      } catch (e) {
+        // Mesmo se o logout falhar no servidor, sai localmente.
+      }
+      clearToken();
+      showToast("Sessão encerrada.");
+      mostrarLogin();
+    });
+
+    // Habilita os botões Google/Apple só se o backend tiver as chaves
+    // configuradas (GET /api/auth/config). Sem configuração, ficam
+    // desabilitados com o aviso "em breve".
+    async function carregarAuthConfig() {
+      try {
+        const cfg = await apiFetch("/api/auth/config");
+        const googleBtn = document.getElementById("btn-google");
+        const appleBtn = document.getElementById("btn-apple");
+        if (!cfg.google) {
+          googleBtn.disabled = true;
+          googleBtn.querySelector("span").textContent = "Continuar com Google (em breve)";
+          googleBtn.title = "Configure GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no servidor (ver README).";
+        }
+        if (!cfg.apple) {
+          appleBtn.disabled = true;
+          appleBtn.querySelector("span").textContent = "Continuar com Apple (em breve)";
+          appleBtn.title = "Configure APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID e APPLE_PRIVATE_KEY no servidor (ver README).";
+        }
+      } catch (e) {
+        // Sem config, os botões tentam o fluxo e o servidor responde 501.
+      }
+    }
+
+    // Inicialização: o OAuth devolve o token no hash da URL (#token=...).
+    // Lê, guarda e limpa a URL; senão, valida o token salvo, se houver.
+    async function initAuth() {
+      await carregarAuthConfig();
+      const hash = window.location.hash || "";
+      const match = hash.match(/[#&]token=([^&]+)/);
+      if (match) {
+        setToken(decodeURIComponent(match[1]));
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+      if (!getToken()) {
+        mostrarLogin();
+        return;
+      }
+      try {
+        await apiFetch("/api/auth/eu");
+        await mostrarApp();
+      } catch (e) {
+        clearToken();
+        mostrarLogin();
+      }
+    }
+
+    initAuth();
   </script>
 </body>
 </html>
