@@ -13,7 +13,7 @@ import java.net.URL
  * HttpURLConnection — nenhuma lib nova. Configuração por variáveis de
  * ambiente (ver README):
  * - RESEND_API_KEY (obrigatória para enviar de verdade)
- * - RESEND_FROM (opcional, ex.: "VendaFlow <contato@seudominio.com>")
+ * - RESEND_FROM (opcional, ex.: "Vendi <contato@seudominio.com>")
  *
  * SMTP NÃO foi implementado: o projeto não tem javax.mail e a preferência
  * é não baixar libs novas. Se um dia houver SMTP, as envs seriam
@@ -47,20 +47,20 @@ object EnvioEmail {
             return Resultado.ModoDev
         }
         val remetente = System.getenv("RESEND_FROM")?.takeIf { it.isNotBlank() }
-            ?: "VendaFlow <onboarding@resend.dev>"
+            ?: "Vendi <onboarding@resend.dev>"
         return try {
             val corpo = buildJsonObject {
                 put("from", remetente)
                 put("to", email)
-                put("subject", "Seu código de verificação — VendaFlow")
+                put("subject", "Seu código de verificação — Vendi")
                 put(
                     "text",
-                    "Seu código de verificação do VendaFlow é: $codigo\n\n" +
+                    "Seu código de verificação do Vendi é: $codigo\n\n" +
                         "Ele expira em 10 minutos. Se você não pediu este código, ignore este e-mail."
                 )
                 put(
                     "html",
-                    "<p>Seu código de verificação do <strong>VendaFlow</strong> é:</p>" +
+                    "<p>Seu código de verificação do <strong>Vendi</strong> é:</p>" +
                         "<p style=\"font-size: 28px; font-weight: bold; letter-spacing: 6px;\">$codigo</p>" +
                         "<p>Ele expira em 10 minutos. Se você não pediu este código, ignore este e-mail.</p>"
                 )

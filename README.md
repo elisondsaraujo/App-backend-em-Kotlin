@@ -1,6 +1,6 @@
 # App-backend-em-Kotlin
 
-Backend em Kotlin com Ktor e SQLite (VendaFlow).
+Backend em Kotlin com Ktor e SQLite (Vendi).
 
 Produção: https://app-backend-em-kotlin-production.up.railway.app
 
@@ -74,7 +74,7 @@ texto claro (só o hash SHA-256). As rotas `/api/auth/*` têm rate limit de
 | Variável | Obrigatória? | Para quê |
 | --- | --- | --- |
 | `RESEND_API_KEY` | Para enviar e-mail de verdade | Chave da API do [Resend](https://resend.com) para o código de verificação |
-| `RESEND_FROM` | Não (padrão `VendaFlow <onboarding@resend.dev>`) | Remetente do e-mail de verificação |
+| `RESEND_FROM` | Não (padrão `Vendi <onboarding@resend.dev>`) | Remetente do e-mail de verificação |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Para o login com Google | Credenciais OAuth do Google Cloud |
 | `APPLE_CLIENT_ID` | Para o login com Apple | Service ID do Sign in with Apple |
 | `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | Para o login com Apple | Team ID, Key ID e o conteúdo PEM da chave `.p8` (aceita `\n` escapado) |
@@ -90,7 +90,7 @@ não baixar libs novas); use o Resend para enviar os códigos.
 
 ### Como criar as credenciais do Google (grátis)
 
-1. Acesse o [Google Cloud Console](https://console.cloud.google.com/) e crie um projeto (ex.: `VendaFlow`).
+1. Acesse o [Google Cloud Console](https://console.cloud.google.com/) e crie um projeto (ex.: `Vendi`).
 2. Em **APIs e serviços > Tela de consentimento OAuth**, configure o app (tipo Externo) e publique-o (ou adicione seu e-mail como usuário de teste enquanto estiver em modo de teste).
 3. Em **APIs e serviços > Credenciais > Criar credenciais > ID do cliente OAuth**, escolha **Aplicativo da Web**.
 4. Em **URIs de redirecionamento autorizadas**, adicione exatamente:
@@ -120,7 +120,7 @@ RS256 com as chaves públicas da Apple, `iss`, `aud` e `exp`).
 1. Crie uma conta no [Resend](https://resend.com) (o plano gratuito cobre o uso inicial).
 2. Em **API Keys**, crie uma chave e copie para `RESEND_API_KEY` no Railway.
 3. Opcional: verifique um domínio próprio e defina `RESEND_FROM` com ele
-   (ex.: `VendaFlow <contato@seudominio.com>`). Sem domínio verificado, o
+   (ex.: `Vendi <contato@seudominio.com>`). Sem domínio verificado, o
    remetente padrão `onboarding@resend.dev` só envia para o e-mail da
    própria conta Resend.
 

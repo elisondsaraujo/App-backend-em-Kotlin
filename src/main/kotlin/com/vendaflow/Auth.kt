@@ -26,7 +26,7 @@ import javax.crypto.spec.PBEKeySpec
 import javax.naming.directory.InitialDirContext
 
 /**
- * Núcleo de autenticação do VendaFlow.
+ * Núcleo de autenticação do Vendi.
  *
  * Tudo aqui usa só o que o JDK já tem (javax.crypto, java.security,
  * java.net) — nenhuma dependência nova foi adicionada ao build.gradle.kts.
