@@ -128,40 +128,6 @@ fun Application.configureApp() {
                 call.respondBytes(bytes, ContentType.Text.CSV.withCharset(Charsets.UTF_8))
             }
 
-            post("/restaurar-exemplos") {
-                // APAGA todos os registros e recria os exemplos. Sem ADMIN_TOKEN
-                // configurado, o comportamento antigo é mantido (qualquer um
-                // pode chamar), mas um warning é registrado. Com ADMIN_TOKEN,
-                // só quem enviar o header X-Admin-Token correto pode chamar;
-                // sem token -> 401, token errado -> 403, e nada é apagado.
-                // O frontend (botão "Restaurar Dados Exemplo") chama sem
-                // token, então com ADMIN_TOKEN configurado ele passa a
-                // receber 401/403 e mostrar a mensagem de erro — ver README.
-                val adminToken = System.getenv("ADMIN_TOKEN")?.takeIf { it.isNotBlank() }
-                if (adminToken != null) {
-                    val fornecido = call.request.header("X-Admin-Token")
-                    if (fornecido == null) {
-                        call.respond(
-                            HttpStatusCode.Unauthorized,
-                            ErroResposta("Autenticação necessária para restaurar os exemplos.")
-                        )
-                        return@post
-                    }
-                    if (fornecido != adminToken) {
-                        call.respond(
-                            HttpStatusCode.Forbidden,
-                            ErroResposta("Token de administrador inválido.")
-                        )
-                        return@post
-                    }
-                } else {
-                    call.application.environment.log.warn(
-                        "ADMIN_TOKEN não configurado: POST /api/restaurar-exemplos está desprotegido e apaga todos os registros."
-                    )
-                }
-                Database.restaurarExemplos()
-                call.respond(HttpStatusCode.OK, mapOf("ok" to true))
-            }
         }
     }
 }

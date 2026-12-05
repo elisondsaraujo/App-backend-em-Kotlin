@@ -92,70 +92,10 @@ object Database {
                     )
                     """.trimIndent()
                 )
-                st.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS app_meta (
-                        key TEXT PRIMARY KEY,
-                        value TEXT NOT NULL
-                    )
-                    """.trimIndent()
-                )
                 // Índices idempotentes para os filtros/ordenação usados por
                 // listar(): filtro por status e ordenação por created_at.
                 st.execute("CREATE INDEX IF NOT EXISTS idx_registros_status ON registros(status)")
                 st.execute("CREATE INDEX IF NOT EXISTS idx_registros_created_at ON registros(created_at)")
-            }
-
-            val alreadySeeded = conn.prepareStatement("SELECT value FROM app_meta WHERE key = 'seeded'").use { ps ->
-                ps.executeQuery().use { rs -> rs.next() }
-            }
-
-            if (!alreadySeeded) {
-                insertSampleRecords(conn)
-                conn.prepareStatement("INSERT INTO app_meta (key, value) VALUES ('seeded', '1')").use { ps ->
-                    ps.executeUpdate()
-                }
-            }
-        }
-    }
-
-    private fun insertSampleRecords(conn: Connection) {
-        val now = System.currentTimeMillis()
-        val day = 86_400_000L
-        val samples = listOf(
-            RegistroVenda(0, "Ana Paula Ferreira", "ana.ferreira@techsul.com.br", "(11) 98765-4321", 4850.00, "Concluída", now - day * 5),
-            RegistroVenda(0, "Bruno Mendes Costa", "bruno@costalogistica.com", "(21) 99412-8833", 2300.50, "Em Negociação", now - day * 4),
-            RegistroVenda(0, "Carla Ribeiro Silva", "carla.ribeiro@gmail.com", "(31) 99123-4567", 1290.00, "Pendente", now - day * 3),
-            RegistroVenda(0, "Diego Almeida Rocha", "diego@rochaarquitetura.br", "(41) 98845-1020", 7600.00, "Concluída", now - day * 2),
-            RegistroVenda(0, "Fernanda Lima Santos", "fernanda.lima@inovare.io", "(51) 99654-3210", 980.00, "Cancelada", now - day * 1),
-            RegistroVenda(0, "Gustavo Henrique Alves", "gustavo@alvescomercial.com", "(11) 97732-1190", 3450.00, "Concluída", now - 21_600_000L)
-        )
-
-        val sql = "INSERT INTO registros (nome, email, telefone, valor, status, created_at) VALUES (?, ?, ?, ?, ?, ?)"
-        conn.prepareStatement(sql).use { ps ->
-            for (s in samples) {
-                ps.setString(1, s.nome)
-                ps.setString(2, s.email)
-                ps.setString(3, s.telefone)
-                ps.setDouble(4, s.valor)
-                ps.setString(5, s.status)
-                ps.setLong(6, s.createdAt)
-                ps.addBatch()
-            }
-            ps.executeBatch()
-        }
-    }
-
-    fun restaurarExemplos() {
-        withConnection { conn ->
-            conn.autoCommit = false
-            try {
-                conn.createStatement().use { st -> st.execute("DELETE FROM registros") }
-                insertSampleRecords(conn)
-                conn.commit()
-            } catch (e: Exception) {
-                conn.rollback()
-                throw e
             }
         }
     }
