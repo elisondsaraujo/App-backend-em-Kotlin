@@ -138,16 +138,16 @@ RS256 com as chaves públicas da Apple, `iss`, `aud` e `exp`).
 | GET | `/health` | Healthcheck |
 | GET | `/` | Frontend (index.html) |
 | GET | `/api/auth/config` | Diz se Google, Apple e e-mail estão configurados |
-| POST | `/api/auth/registrar` | Cria conta com e-mail + senha e envia o código (201). Se o envio do código falhar, responde 502 — a conta fica salva e uma nova tentativa reenvia o código |
+| POST | `/api/auth/registrar` | Cria conta com e-mail + senha e envia o código (201). Se o envio do código falhar, responde 502 — a conta fica salva e uma nova tentativa reenvia o código. Se o e-mail já está cadastrado e verificado, responde 409 nomeando o método original quando a conta é Google ou Apple |
 | POST | `/api/auth/verificar` | Confirma o código de 6 dígitos e devolve a sessão |
-| POST | `/api/auth/login` | Entra com e-mail + senha (403 se o e-mail não foi confirmado; se o reenvio do código falhar, o 403 avisa) |
+| POST | `/api/auth/login` | Entra com e-mail + senha (403 se o e-mail não foi confirmado; se o reenvio do código falhar, o 403 avisa). Conta só-OAuth (sem senha) responde 401 genérico |
 | POST | `/api/auth/reenviar-codigo` | Envia um novo código (mín. 60s entre envios; 502 se o envio falhar) |
 | POST | `/api/auth/logout` | Revoga a sessão atual (exige login) |
 | GET | `/api/auth/eu` | Dados do usuário logado (exige login) |
 | GET | `/api/auth/google` | Inicia o login com Google (501 sem credenciais) |
-| GET | `/api/auth/google/callback` | Callback do Google (cria a sessão e volta com `#token=...`) |
+| GET | `/api/auth/google/callback` | Callback do Google (cria a sessão e volta com `#token=...`; se o e-mail já tem conta com outro login, volta com `#erro=conta-outro-login&provedor=...` e não emite sessão) |
 | GET | `/api/auth/apple` | Inicia o login com Apple (501 sem credenciais) |
-| POST | `/api/auth/apple/callback` | Callback da Apple (form_post; cria a sessão e volta com `#token=...`) |
+| POST | `/api/auth/apple/callback` | Callback da Apple (form_post; cria a sessão e volta com `#token=...`; mesmo erro de vinculação do callback do Google) |
 | GET | `/api/resumo` | Resumo do dashboard (exige login; só os registros do usuário) |
 | GET | `/api/registros` | Lista registros (ver paginação abaixo; exige login) |
 | POST | `/api/registros` | Cria um registro (exige login) |
@@ -159,6 +159,13 @@ Toda rota `/api/*` (exceto `/health` e `/api/auth/*`) exige o header
 `Authorization: Bearer <token>` e responde 401 sem sessão válida. O
 código de verificação tem 6 dígitos, vale 10 minutos e no máximo
 5 tentativas.
+
+Vinculação de contas: um login Google/Apple nunca é vinculado
+automaticamente a uma conta existente só porque o e-mail é o mesmo.
+A identificação é pelo `sub` validado do provedor; se o e-mail já
+pertence a uma conta de outro método, o callback não emite sessão e
+redireciona para a tela de login com o erro, e o cadastro por e-mail
+responde 409 nomeando o método original.
 
 ### Paginação de GET /api/registros
 

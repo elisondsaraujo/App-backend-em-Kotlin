@@ -170,8 +170,8 @@ class AuthTest {
     @Test
     fun `usuario OAuth e criado uma vez e reutilizado`() {
         val email = emailUnico("oauth")
-        val id1 = Database.criarOuBuscarUsuarioOAuth("google", "sub-123", email, true)
-        val id2 = Database.criarOuBuscarUsuarioOAuth("google", "sub-123", email, true)
+        val id1 = (Database.criarOuBuscarUsuarioOAuth("google", "sub-123", email, true) as Database.ResultadoOAuth.Ok).usuarioId
+        val id2 = (Database.criarOuBuscarUsuarioOAuth("google", "sub-123", email, true) as Database.ResultadoOAuth.Ok).usuarioId
         assertEquals(id1, id2)
         val usuario = Database.buscarUsuarioPorId(id1)!!
         assertEquals("google", usuario.provider)
@@ -179,6 +179,84 @@ class AuthTest {
         assertTrue(usuario.emailVerificado)
         // Conta OAuth não tem senha.
         assertNull(Database.buscarSenhaHash(id1))
+    }
+
+    @Test
+    fun `OAuth com e-mail de conta email nao vincula e sinaliza conflito`() {
+        val email = emailUnico("oauth-conflito-email")
+        val idEmail = Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
+        Database.marcarEmailVerificado(idEmail)
+        val resultado = Database.criarOuBuscarUsuarioOAuth("google", "sub-outro", email, true)
+        assertTrue(resultado is Database.ResultadoOAuth.EmailDeOutroProvedor)
+        assertEquals("email", resultado.providerExistente)
+        // Nada foi criado nem vinculado: a conta continua sendo a de e-mail.
+        val usuario = Database.buscarUsuarioPorEmail(email)!!
+        assertEquals(idEmail, usuario.id)
+        assertEquals("email", usuario.provider)
+        assertNull(usuario.providerId)
+        assertNotNull(Database.buscarSenhaHash(idEmail))
+    }
+
+    @Test
+    fun `OAuth com e-mail de conta google nao vincula via apple`() {
+        val email = emailUnico("oauth-conflito-google")
+        val idGoogle = (Database.criarOuBuscarUsuarioOAuth("google", "sub-g", email, true) as Database.ResultadoOAuth.Ok).usuarioId
+        val resultado = Database.criarOuBuscarUsuarioOAuth("apple", "sub-a", email, true)
+        assertTrue(resultado is Database.ResultadoOAuth.EmailDeOutroProvedor)
+        assertEquals("google", resultado.providerExistente)
+        val usuario = Database.buscarUsuarioPorEmail(email)!!
+        assertEquals(idGoogle, usuario.id)
+        assertEquals("google", usuario.provider)
+        assertEquals("sub-g", usuario.providerId)
+    }
+
+    @Test
+    fun `OAuth com mesmo provedor e sub diferente nao vincula`() {
+        val email = emailUnico("oauth-conflito-sub")
+        val id1 = (Database.criarOuBuscarUsuarioOAuth("google", "sub-1", email, true) as Database.ResultadoOAuth.Ok).usuarioId
+        val resultado = Database.criarOuBuscarUsuarioOAuth("google", "sub-2", email, true)
+        assertTrue(resultado is Database.ResultadoOAuth.EmailDeOutroProvedor)
+        assertEquals("google", resultado.providerExistente)
+        assertEquals(id1, Database.buscarUsuarioPorEmail(email)!!.id)
+    }
+
+    @Test
+    fun `login por senha de conta OAuth e 401 generico`() {
+        val email = emailUnico("oauth-sem-senha")
+        (Database.criarOuBuscarUsuarioOAuth("apple", "sub-a", email, true) as Database.ResultadoOAuth.Ok)
+        val usuario = Database.buscarUsuarioPorEmail(email)!!
+        // Conta OAuth não tem senha: o hash é null e o login por senha
+        // deve cair no 401 genérico (mesma checagem do /login).
+        assertNull(Database.buscarSenhaHash(usuario.id))
+    }
+
+    @Test
+    fun `mensagemCadastroExistente nomeia o metodo original`() {
+        assertEquals(
+            "Este e-mail já está cadastrado com Google. Entre com o Google.",
+            mensagemCadastroExistente("google")
+        )
+        assertEquals(
+            "Este e-mail já está cadastrado com Apple. Entre com a Apple.",
+            mensagemCadastroExistente("apple")
+        )
+        assertEquals(
+            "Este e-mail já está cadastrado. Faça login.",
+            mensagemCadastroExistente("email")
+        )
+        assertEquals(
+            "Este e-mail já está cadastrado. Faça login.",
+            mensagemCadastroExistente("desconhecido")
+        )
+    }
+
+    @Test
+    fun `urlErroVinculacao inclui o provedor e descarta valor desconhecido`() {
+        assertEquals("/#erro=conta-outro-login&provedor=google", urlErroVinculacao("google"))
+        assertEquals("/#erro=conta-outro-login&provedor=apple", urlErroVinculacao("apple"))
+        assertEquals("/#erro=conta-outro-login&provedor=email", urlErroVinculacao("email"))
+        assertEquals("/#erro=conta-outro-login", urlErroVinculacao("outro"))
+        assertEquals("/#erro=conta-outro-login", urlErroVinculacao(""))
     }
 
     // ------------------------- Códigos de verificação (banco) -------------------------

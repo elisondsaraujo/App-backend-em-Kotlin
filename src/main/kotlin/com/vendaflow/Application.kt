@@ -111,6 +111,35 @@ private const val CODIGO_VALIDADE_MS = 10L * 60 * 1000
 private const val REENVIO_INTERVALO_MS = 60L * 1000
 private const val CODIGO_MAX_TENTATIVAS = 5
 
+/**
+ * Mensagem do 409 quando o e-mail já está cadastrado e verificado.
+ * Nomeia o método original quando a conta existente é OAuth — dizer
+ * apenas "Faça login" para uma conta Google/Apple deixaria o usuário
+ * tentando entrar com uma senha que não existe.
+ */
+fun mensagemCadastroExistente(providerExistente: String): String = when (providerExistente) {
+    "google" -> "Este e-mail já está cadastrado com Google. Entre com o Google."
+    "apple" -> "Este e-mail já está cadastrado com Apple. Entre com a Apple."
+    else -> "Este e-mail já está cadastrado. Faça login."
+}
+
+/**
+ * URL de retorno do OAuth quando o e-mail já pertence a uma conta de
+ * outro login: redireciona para a tela de login com o erro no hash,
+ * sem emitir sessão. O provedor existente vai no parâmetro `provedor`
+ * para o frontend nomear o método original — seguro aqui porque quem
+ * chegou até o callback já provou, via Google/Apple, que o e-mail é
+ * dele. Valores fora da lista conhecida são descartados.
+ */
+fun urlErroVinculacao(providerExistente: String): String {
+    val provedor = when (providerExistente) {
+        "google", "apple", "email" -> providerExistente
+        else -> ""
+    }
+    return if (provedor.isEmpty()) "/#erro=conta-outro-login"
+    else "/#erro=conta-outro-login&provedor=$provedor"
+}
+
 /** Gera um código novo, salva o hash e envia por e-mail (ou modo dev). */
 private fun gerarEEnviarCodigo(email: String): EnvioEmail.Resultado {
     val codigo = Codigos.gerar()
@@ -211,7 +240,10 @@ fun Application.configureApp() {
                     val existente = Database.buscarUsuarioPorEmail(email)
                     if (existente != null) {
                         if (existente.emailVerificado) {
-                            call.respond(HttpStatusCode.Conflict, ErroResposta("Este e-mail já está cadastrado. Faça login."))
+                            call.respond(
+                                HttpStatusCode.Conflict,
+                                ErroResposta(mensagemCadastroExistente(existente.provider))
+                            )
                             return@post
                         }
                         // Cadastro incompleto: reenvia o código em vez de duplicar.
@@ -410,11 +442,23 @@ fun Application.configureApp() {
                         val googleUser = GoogleOAuth.trocarCodigo(
                             clientId, clientSecret, code, "${baseUrl()}/api/auth/google/callback"
                         )
-                        val usuarioId = Database.criarOuBuscarUsuarioOAuth(
+                        when (val resultado = Database.criarOuBuscarUsuarioOAuth(
                             "google", googleUser.sub, googleUser.email.lowercase(), googleUser.emailVerificado
-                        )
-                        val token = Database.criarSessao(usuarioId)
-                        call.respondRedirect("/#token=$token")
+                        )) {
+                            is Database.ResultadoOAuth.Ok -> {
+                                val token = Database.criarSessao(resultado.usuarioId)
+                                call.respondRedirect("/#token=$token")
+                            }
+                            is Database.ResultadoOAuth.EmailDeOutroProvedor -> {
+                                // Sem vinculação automática e sem sessão:
+                                // o usuário precisa entrar pelo método original.
+                                call.application.environment.log.warn(
+                                    "Login com Google recusado: e-mail já cadastrado com " +
+                                        "${resultado.providerExistente}; nenhuma sessão emitida."
+                                )
+                                call.respondRedirect(urlErroVinculacao(resultado.providerExistente))
+                            }
+                        }
                     } catch (e: Exception) {
                         call.application.environment.log.error("Falha no callback do Google", e)
                         call.respond(
@@ -466,11 +510,23 @@ fun Application.configureApp() {
                             ?: throw RuntimeException("id_token da Apple inválido.")
                         val email = appleUser.email?.lowercase()
                             ?: throw RuntimeException("A Apple não informou o e-mail.")
-                        val usuarioId = Database.criarOuBuscarUsuarioOAuth(
+                        when (val resultado = Database.criarOuBuscarUsuarioOAuth(
                             "apple", appleUser.sub, email, true
-                        )
-                        val token = Database.criarSessao(usuarioId)
-                        call.respondRedirect("/#token=$token")
+                        )) {
+                            is Database.ResultadoOAuth.Ok -> {
+                                val token = Database.criarSessao(resultado.usuarioId)
+                                call.respondRedirect("/#token=$token")
+                            }
+                            is Database.ResultadoOAuth.EmailDeOutroProvedor -> {
+                                // Sem vinculação automática e sem sessão:
+                                // o usuário precisa entrar pelo método original.
+                                call.application.environment.log.warn(
+                                    "Login com Apple recusado: e-mail já cadastrado com " +
+                                        "${resultado.providerExistente}; nenhuma sessão emitida."
+                                )
+                                call.respondRedirect(urlErroVinculacao(resultado.providerExistente))
+                            }
+                        }
                     } catch (e: Exception) {
                         call.application.environment.log.error("Falha no callback da Apple", e)
                         call.respond(
