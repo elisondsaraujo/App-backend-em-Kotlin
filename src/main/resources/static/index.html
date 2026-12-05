@@ -575,7 +575,7 @@
           </div>
           <div class="form-group full">
             <label for="login-senha">Senha *</label>
-            <input type="password" id="login-senha" required minlength="8" placeholder="Mínimo 8 caracteres" autocomplete="current-password" />
+            <input type="password" id="login-senha" required minlength="8" maxlength="128" placeholder="Mínimo 8 caracteres" autocomplete="current-password" />
           </div>
         </div>
         <div class="form-actions" style="margin-top: 16px;">
@@ -780,7 +780,7 @@
               </div>
               <div class="form-group">
                 <label for="field-telefone">Telefone *</label>
-                <input type="tel" id="field-telefone" required placeholder="(11) 99999-9999" maxlength="15" />
+                <input type="tel" id="field-telefone" required placeholder="(11) 99999-9999" maxlength="19" />
               </div>
               <div class="form-group">
                 <label for="field-valor">Valor da Venda (R$) *</label>
@@ -897,12 +897,22 @@
     const formatDate = (ts) =>
       new Date(ts).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 
+    // Até 13 dígitos: sem DDI (11, Brasil) ou com DDI (13, ex.: 55 + DDD
+    // + 9 dígitos). Antes cortava em 11 e o número com DDI perdia dígitos.
+    // O servidor aceita até 30 caracteres no telefone.
     const maskPhone = (val) => {
-      const d = val.replace(/\D/g, "").slice(0, 11);
+      const d = val.replace(/\D/g, "").slice(0, 13);
       if (d.length <= 2) return d;
-      if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-      if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-      return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+      if (d.length <= 11) {
+        if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+        if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+        return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+      }
+      const ddi = d.slice(0, 2);
+      const resto = d.slice(2);
+      if (resto.length <= 6) return `+${ddi} (${resto.slice(0, 2)}) ${resto.slice(2)}`;
+      if (resto.length <= 10) return `+${ddi} (${resto.slice(0, 2)}) ${resto.slice(2, 6)}-${resto.slice(6)}`;
+      return `+${ddi} (${resto.slice(0, 2)}) ${resto.slice(2, 7)}-${resto.slice(7)}`;
     };
 
     const showToast = (msg, isError = false) => {
@@ -1127,8 +1137,9 @@
         const sort = encodeURIComponent(document.getElementById("sort-by").value);
 
         currentRecords = await apiFetch(`/api/registros?q=${q}&status=${status}&sort=${sort}&page=${currentPage}&limit=${PAGE_SIZE}`);
-        // Se a página ficou vazia (ex.: último registro da página apagado), volta uma página.
-        if (currentRecords.length === 0 && currentPage > 1) {
+        // Se a página ficou vazia (ex.: registros apagados), volta
+        // páginas até achar conteúdo ou chegar na primeira.
+        while (currentRecords.length === 0 && currentPage > 1) {
           currentPage -= 1;
           currentRecords = await apiFetch(`/api/registros?q=${q}&status=${status}&sort=${sort}&page=${currentPage}&limit=${PAGE_SIZE}`);
         }
@@ -1477,11 +1488,23 @@
 
     document.getElementById("btn-verify-voltar").addEventListener("click", mostrarLogin);
 
-    document.getElementById("btn-google").addEventListener("click", () => {
+    document.getElementById("btn-google").addEventListener("click", async () => {
+      // A config pode não ter carregado no início (rede): confere de novo
+      // antes de navegar, para não cair na página JSON 501 crua.
+      const cfg = await obterAuthConfig();
+      if (!cfg || !cfg.google) {
+        showToast("Login com Google em breve.");
+        return;
+      }
       window.location.href = "/api/auth/google";
     });
 
-    document.getElementById("btn-apple").addEventListener("click", () => {
+    document.getElementById("btn-apple").addEventListener("click", async () => {
+      const cfg = await obterAuthConfig();
+      if (!cfg || !cfg.apple) {
+        showToast("Login com Apple em breve.");
+        return;
+      }
       window.location.href = "/api/auth/apple";
     });
 
@@ -1497,12 +1520,27 @@
       mostrarLogin();
     });
 
+    // Config de auth em cache (carregada no início); null quando a
+    // chamada falhou — nesse caso os botões conferem de novo no clique.
+    let authConfig = null;
+
+    async function obterAuthConfig() {
+      if (authConfig) return authConfig;
+      try {
+        authConfig = await apiFetch("/api/auth/config");
+      } catch (e) {
+        authConfig = null;
+      }
+      return authConfig;
+    }
+
     // Habilita os botões Google/Apple só se o backend tiver as chaves
     // configuradas (GET /api/auth/config). Sem configuração, ficam
     // desabilitados com o aviso "em breve".
     async function carregarAuthConfig() {
       try {
-        const cfg = await apiFetch("/api/auth/config");
+        const cfg = await obterAuthConfig();
+        if (!cfg) return;
         const googleBtn = document.getElementById("btn-google");
         const appleBtn = document.getElementById("btn-apple");
         if (!cfg.google) {
@@ -1516,7 +1554,8 @@
           appleBtn.title = "Configure APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID e APPLE_PRIVATE_KEY no servidor (ver README).";
         }
       } catch (e) {
-        // Sem config, os botões tentam o fluxo e o servidor responde 501.
+        // Sem config, os botões ficam habilitados mas conferem de novo
+        // no clique e mostram "em breve" em vez de navegar para o 501.
       }
     }
 

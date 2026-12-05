@@ -546,4 +546,131 @@ class AuthTest {
         val sig = Signature.getInstance("SHA256withECDSA").apply { initVerify(par.public); update(dados) }
         assertTrue(sig.verify(derDeVolta))
     }
+
+    // ------------------------- Correção geral -------------------------
+
+    // A1 — teto de senha (DoS de CPU no PBKDF2).
+    @Test
+    fun `senha de cadastro tem minimo 8 e maximo 128`() {
+        assertEquals("A senha deve ter no mínimo 8 caracteres.", Senhas.erroTamanhoCadastro("curta"))
+        assertNull(Senhas.erroTamanhoCadastro("oito-chars"))
+        assertNull(Senhas.erroTamanhoCadastro("x".repeat(128)))
+        assertEquals("A senha deve ter no máximo 128 caracteres.", Senhas.erroTamanhoCadastro("x".repeat(129)))
+        assertEquals(128, Senhas.MAX_CADASTRO)
+    }
+
+    @Test
+    fun `login aceita ate 1024 caracteres e recusa acima`() {
+        assertTrue(Senhas.aceitaNoLogin("senha-normal"))
+        assertTrue(Senhas.aceitaNoLogin("x".repeat(1024)))
+        assertFalse(Senhas.aceitaNoLogin("x".repeat(1025)))
+        assertEquals(1024, Senhas.MAX_LOGIN)
+    }
+
+    // A2 — teto agregado por IP (o bucket primitivo é o RateLimit; o
+    // comportamento agregado por IP é verificado no e2e com e-mails
+    // diferentes do mesmo IP).
+    @Test
+    fun `teto agregado por IP e 200 tentativas em 15 minutos`() {
+        assertEquals(200, RATE_LIMIT_POR_IP)
+        assertEquals(10, RATE_LIMIT_POR_IP_EMAIL)
+        assertEquals(15L * 60 * 1000, RATE_LIMIT_JANELA_MS)
+        RateLimit.limpar()
+        val chave = "ip-teste-${System.nanoTime()}"
+        repeat(200) { assertTrue(RateLimit.tentar(chave, 200, 15 * 60 * 1000)) }
+        assertFalse(RateLimit.tentar(chave, 200, 15 * 60 * 1000))
+    }
+
+    // M1 — corrida no cadastro: o segundo INSERT falha e o usuário já existe.
+    @Test
+    fun `corrida no cadastro - segundo INSERT falha e o usuario ja existe para o 409`() {
+        val email = emailUnico("corrida")
+        Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
+        assertFailsWith<SQLException> {
+            Database.criarUsuarioEmail(email, Senhas.hash("outra-senha"))
+        }
+        // É isso que o catch do registrar re-busca: o usuário existe, então
+        // a resposta é 409 (verificado) ou reenvio (pendente), nunca 500.
+        val aposCorrida = Database.buscarUsuarioPorEmail(email)
+        assertNotNull(aposCorrida)
+        assertFalse(aposCorrida.emailVerificado)
+    }
+
+    // M4 — expirados são apagados na consulta.
+    @Test
+    fun `sessao expirada some do banco apos a consulta`() {
+        val email = emailUnico("sessao-expirada")
+        val id = Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
+        val token = Database.criarSessaoComExpiracao(id, System.currentTimeMillis() - 1000)
+        assertTrue(Database.existeSessao(token))
+        assertNull(Database.buscarSessao(token))
+        assertFalse(Database.existeSessao(token))
+    }
+
+    @Test
+    fun `codigo expirado some do banco apos a consulta`() {
+        val email = emailUnico("codigo-expirado")
+        Database.salvarCodigo(email, Codigos.hash("123456"), System.currentTimeMillis() - 1000)
+        assertTrue(Database.existeCodigo(email))
+        assertNull(Database.buscarCodigo(email))
+        assertFalse(Database.existeCodigo(email))
+    }
+
+    @Test
+    fun `mapa do rate limit nao cresce com janelas velhas`() {
+        RateLimit.limpar()
+        repeat(1005) { i ->
+            RateLimit.tentar("velha-$i-${System.nanoTime()}", 1, 50)
+        }
+        assertTrue(RateLimit.tamanho() > 1000)
+        Thread.sleep(80)
+        // A próxima tentativa expurga as janelas expiradas.
+        assertTrue(RateLimit.tentar("nova-${System.nanoTime()}", 1, 50))
+        assertTrue(RateLimit.tamanho() < 100, "mapa deveria ter expurgado as velhas, tem ${RateLimit.tamanho()}")
+    }
+
+    // M5 — intervalo de 60 s entre reenvios.
+    @Test
+    fun `podeReenviarCodigo respeita 60 segundos`() {
+        val email = emailUnico("reenvio")
+        assertTrue(podeReenviarCodigo(null))
+        Database.salvarCodigo(email, Codigos.hash("123456"), System.currentTimeMillis() + 600_000)
+        val recente = Database.buscarCodigo(email)!!
+        assertFalse(podeReenviarCodigo(recente))
+        // Código salvo há 61 s: pode reenviar.
+        val antigo = recente.copy(createdAt = System.currentTimeMillis() - 61_000)
+        assertTrue(podeReenviarCodigo(antigo))
+    }
+
+    // B1 — curingas do LIKE são literais na busca.
+    @Test
+    fun `buscar 100 porcento so casa com nomes contendo 100 porcento literal`() {
+        val email = emailUnico("like")
+        val id = Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
+        Database.inserir(RegistroInput("Loja 100% certo", "a@exemplo.com", "(11) 99999-0001", 100.0, "Concluída"), id)
+        Database.inserir(RegistroInput("Loja 100x errado", "b@exemplo.com", "(11) 99999-0002", 200.0, "Pendente"), id)
+        Database.inserir(RegistroInput("Loja 100_ sublinhado", "c@exemplo.com", "(11) 99999-0003", 300.0, "Pendente"), id)
+        val achados = Database.listar("100%", "Todos", "recentes", null, id)
+        assertEquals(1, achados.size)
+        assertEquals("Loja 100% certo", achados[0].nome)
+        val achadosUnderscore = Database.listar("100_", "Todos", "recentes", null, id)
+        assertEquals(1, achadosUnderscore.size)
+        assertEquals("Loja 100_ sublinhado", achadosUnderscore[0].nome)
+    }
+
+    // B2 — Authorization: "bearer" minúsculo e espaços extras.
+    @Test
+    fun `tokenDeAuthorization aceita bearer minusculo e espacos extras`() {
+        assertEquals("abc123", tokenDeAuthorization("Bearer abc123"))
+        assertEquals("abc123", tokenDeAuthorization("bearer abc123"))
+        assertEquals("abc123", tokenDeAuthorization("BEARER abc123"))
+        assertEquals("abc123", tokenDeAuthorization("Bearer  abc123"))
+        assertEquals("abc123", tokenDeAuthorization("Bearer abc123  "))
+        assertNull(tokenDeAuthorization(null))
+        assertNull(tokenDeAuthorization(""))
+        assertNull(tokenDeAuthorization("Bearer"))
+        assertNull(tokenDeAuthorization("Bearer "))
+        assertNull(tokenDeAuthorization("Basic abc123"))
+        assertNull(tokenDeAuthorization("BearerX abc123"))
+    }
 }

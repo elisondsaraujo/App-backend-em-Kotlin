@@ -9,7 +9,13 @@ package com.vendaflow
  * grande agora vem em páginas — ver README).
  */
 data class Paginacao(val page: Int, val limit: Int) {
-    val offset: Int get() = (page - 1) * limit
+    /**
+     * Offset como Long: com Int, page=2147483647 e limit=200 estouravam
+     * ((page - 1) * limit = -400) e o SQLite tratava o OFFSET negativo
+     * como 0, devolvendo a primeira página. [listar] já aceita Long
+     * (setLong).
+     */
+    val offset: Long get() = (page - 1).toLong() * limit
 
     companion object {
         const val DEFAULT_PAGE = 1

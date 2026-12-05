@@ -94,9 +94,13 @@ object EnvioEmail {
             }
             conn.outputStream.use { it.write(corpo.toByteArray(Charsets.UTF_8)) }
             val status = conn.responseCode
-            if (status in 200..299) Resultado.Enviado
-            else {
-                val detalhe = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull()
+            if (status in 200..299) {
+                // Consome e fecha o corpo de sucesso: sem isso, a conexão
+                // não é devolvida ao pool e o socket fica aberto.
+                runCatching { conn.inputStream?.use { it.readAllBytes() } }
+                Resultado.Enviado
+            } else {
+                val detalhe = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
                 Resultado.Falha("Resend respondeu HTTP $status${detalhe?.take(200)?.let { ": $it" } ?: ""}")
             }
         } catch (e: Exception) {

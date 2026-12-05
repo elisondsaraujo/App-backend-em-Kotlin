@@ -3,6 +3,7 @@ package com.vendaflow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PaginacaoTest {
 
@@ -11,7 +12,7 @@ class PaginacaoTest {
         val (p, erro) = Paginacao.parse(null, null)
         assertNull(erro)
         assertEquals(Paginacao(1, 100), p)
-        assertEquals(0, p!!.offset)
+        assertEquals(0L, p!!.offset)
     }
 
     @Test
@@ -19,7 +20,7 @@ class PaginacaoTest {
         val (p, erro) = Paginacao.parse("3", "20")
         assertNull(erro)
         assertEquals(Paginacao(3, 20), p)
-        assertEquals(40, p!!.offset)
+        assertEquals(40L, p!!.offset)
     }
 
     @Test
@@ -52,5 +53,13 @@ class PaginacaoTest {
         val (p, erro) = Paginacao.parse("", "  ")
         assertNull(erro)
         assertEquals(Paginacao(1, 100), p)
+    }
+
+    @Test
+    fun `offset e Long e pagina absurda nao volta para a primeira`() {
+        val (p, erro) = Paginacao.parse("2147483647", "200")
+        assertNull(erro)
+        assertEquals(429496729200L, p!!.offset)
+        assertTrue(p.offset > 0)
     }
 }

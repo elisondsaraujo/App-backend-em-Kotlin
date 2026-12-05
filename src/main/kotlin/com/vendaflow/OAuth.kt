@@ -42,8 +42,10 @@ object HttpJson {
         }
         conn.outputStream.use { it.write(FormUrl.encode(campos).toByteArray(Charsets.UTF_8)) }
         val status = conn.responseCode
+        // O reader é fechado com use: sem isso, o corpo ficava sem
+        // consumir/fechar e o socket não voltava ao pool.
         val corpo = (if (status in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader()?.readText() ?: ""
+            ?.bufferedReader()?.use { it.readText() } ?: ""
         if (status !in 200..299) throw RuntimeException("HTTP $status em $url: ${corpo.take(300)}")
         return json.parseToJsonElement(corpo) as JsonObject
     }
@@ -57,7 +59,7 @@ object HttpJson {
         }
         val status = conn.responseCode
         val corpo = (if (status in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader()?.readText() ?: ""
+            ?.bufferedReader()?.use { it.readText() } ?: ""
         if (status !in 200..299) throw RuntimeException("HTTP $status em $url: ${corpo.take(300)}")
         return json.parseToJsonElement(corpo) as JsonObject
     }
@@ -70,7 +72,7 @@ object HttpJson {
         }
         val status = conn.responseCode
         val corpo = (if (status in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader()?.readText() ?: ""
+            ?.bufferedReader()?.use { it.readText() } ?: ""
         if (status !in 200..299) throw RuntimeException("HTTP $status em $url: ${corpo.take(300)}")
         return json.parseToJsonElement(corpo) as JsonObject
     }
