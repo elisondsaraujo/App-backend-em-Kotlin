@@ -4,6 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Vendi — Kotlin + SQLite</title>
+  <script>
+    // Aplica o tema (claro/escuro) ANTES da pintura: salvo em localStorage
+    // (chave vendi-tema) ou, sem nada salvo, a preferência do sistema.
+    // Sem isso, a página piscaria no tema claro antes de trocar.
+    try {
+      var t = localStorage.getItem("vendi-tema");
+      if (t !== "claro" && t !== "escuro") {
+        t = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro";
+      }
+      document.documentElement.setAttribute("data-theme", t);
+    } catch (e) {
+      document.documentElement.setAttribute("data-theme", "claro");
+    }
+  </script>
   <style>
     :root {
       --bg-app: #f1f5f9;
@@ -35,7 +49,78 @@
       --shadow-lg: 0 10px 25px -5px rgba(15, 23, 42, 0.12);
       --shadow-tabbar: 0 12px 32px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
       --tabbar-height: 76px;
+      --bg-hover: #f8fafc;
+      --bg-input: #ffffff;
+      --bg-active: #ececec;
     }
+
+    /* ============ Modo escuro ============
+       O modo claro é o :root acima e não muda. O escuro sobrescreve as
+       variáveis de cor e algumas regras com cores fixas (abaixo, no bloco
+       "[data-theme="dark"] ..."). O header índigo escuro fica igual nos
+       dois modos. A troca é instantânea: o atributo data-theme no <html>
+       é lido pelo script no <head> e pelo alternador no menu. */
+    [data-theme="dark"] {
+      --bg-app: #0f172a;
+      --bg-card: #1e293b;
+      --bg-hover: #273449;
+      --bg-input: #0f172a;
+      --bg-active: #334155;
+      --text-primary: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --border: #334155;
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --primary-light: #312e81;
+      --success-bg: #052e16;
+      --success-text: #86efac;
+      --warning-bg: #451a03;
+      --warning-text: #fcd34d;
+      --info-bg: #172554;
+      --info-text: #93c5fd;
+      --danger-bg: #450a0a;
+      --danger-text: #fca5a5;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+      --shadow-lg: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+      --shadow-tabbar: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Fundo escuro: mesmo desenho do claro (blobs + gradiente), bem mais
+       fracos sobre o slate #0f172a. */
+    [data-theme="dark"] body {
+      background:
+        radial-gradient(560px 380px at 94% -6%, rgba(59, 130, 246, 0.16), rgba(59, 130, 246, 0) 70%),
+        radial-gradient(520px 420px at 98% 106%, rgba(99, 102, 241, 0.14), rgba(99, 102, 241, 0) 70%),
+        radial-gradient(420px 300px at -6% 108%, rgba(59, 130, 246, 0.12), rgba(59, 130, 246, 0) 70%),
+        linear-gradient(165deg, #0f172a 0%, #0b1526 38%, #0d1a30 70%, #0f172a 100%);
+    }
+
+    /* Regras com cores fixas no claro que precisam de variante escura. */
+    [data-theme="dark"] .tabbar { border-color: var(--border); }
+    [data-theme="dark"] .nav-btn { color: var(--text-primary); }
+    [data-theme="dark"] .nav-btn:hover { background-color: var(--bg-hover); }
+    [data-theme="dark"] .fab-menu { border-color: var(--border); color: var(--text-primary); }
+    [data-theme="dark"] .two-line-menu { border-color: var(--border); }
+    [data-theme="dark"] .menu-item:hover { background: var(--bg-hover); }
+    [data-theme="dark"] .menu-backdrop { background: rgba(0, 0, 0, 0.6); }
+    [data-theme="dark"] .btn-outline:hover { border-color: var(--border); }
+    [data-theme="dark"] .header-count { background: var(--primary-light); border-color: #4338ca; color: #c7d2fe; }
+    [data-theme="dark"] .icon-btn.delete:hover { border-color: #7f1d1d; }
+    [data-theme="dark"] .toast { background: #334155; border: 1px solid #475569; color: #f1f5f9; }
+    [data-theme="dark"] .theme-switch { background: #475569; }
+    [data-theme="dark"] .kpi-card { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
+    [data-theme="dark"] .chart-card { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
+    /* Onda do card KPI: azul mais escuro no modo escuro. */
+    [data-theme="dark"] .kpi-card::after {
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 72'%3E%3Cpath d='M0 46 Q 35 14 75 40 T 150 34 L 150 72 L 0 72 Z' fill='%231e40af'/%3E%3C/svg%3E") no-repeat center / cover;
+      opacity: 0.45;
+    }
+    /* Textos do donut (gerados em JS com cores fixas no claro). */
+    .donut-total { fill: #0f172a; }
+    .donut-label { fill: #64748b; }
+    [data-theme="dark"] .donut-total { fill: var(--text-primary); }
+    [data-theme="dark"] .donut-label { fill: var(--text-muted); }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -77,7 +162,7 @@
       width: min(620px, calc(100vw - 32px));
       min-height: 76px;
       padding: 10px 18px;
-      background: #ffffff;
+      background: var(--bg-card);
       border: 1px solid #e8e8e8;
       border-radius: 999px;
       box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
@@ -103,7 +188,7 @@
     .nav-btn .icon-filled { display: none; }
     .nav-btn:hover { background-color: #f5f5f5; }
     .nav-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-    .nav-btn.active { background-color: #ececec; box-shadow: none; }
+    .nav-btn.active { background-color: var(--bg-active); box-shadow: none; }
     .nav-btn.active .icon-outline { display: none; }
     .nav-btn.active .icon-filled { display: block; }
 
@@ -118,7 +203,7 @@
       width: 60px;
       height: 60px;
       border-radius: 50%;
-      background: #ffffff;
+      background: var(--bg-card);
       border: 1px solid #e5e7eb;
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08);
       display: flex;
@@ -151,7 +236,7 @@
       max-height: calc(100vh - 230px);
       max-height: calc(100dvh - 230px);
       overflow-y: auto;
-      background: #ffffff;
+      background: var(--bg-card);
       border: 1px solid #e8e8e8;
       border-radius: 20px;
       box-shadow: 0 16px 40px rgba(15, 23, 42, 0.2);
@@ -178,6 +263,12 @@
     .menu-item .menu-lines { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
     .menu-item .menu-line-1 { font-size: 15px; font-weight: 700; line-height: 1.3; }
     .menu-item .menu-line-2 { font-size: 13px; color: var(--text-muted); line-height: 1.35; }
+
+    /* Alternador de tema no menu: switch à direita do item. */
+    .theme-switch { margin-left: auto; width: 44px; height: 26px; border-radius: 999px; background: #cbd5e1; position: relative; flex-shrink: 0; transition: background 0.18s ease; }
+    .theme-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3); transition: transform 0.18s ease; }
+    .theme-switch.on { background: var(--primary); }
+    .theme-switch.on::after { transform: translateX(18px); }
 
     .brand-icon {
       width: 38px; height: 38px;
@@ -234,13 +325,13 @@
     .btn svg { width: 17px; height: 17px; }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover { background: var(--primary-hover); }
-    .btn-outline { background: #fff; color: var(--text-primary); border-color: var(--border); }
-    .btn-outline:hover { background: #f8fafc; border-color: #cbd5e1; }
+    .btn-outline { background: var(--bg-card); color: var(--text-primary); border-color: var(--border); }
+    .btn-outline:hover { background: var(--bg-hover); border-color: #cbd5e1; }
     .btn-danger { background: var(--danger); color: #fff; }
     .btn-danger:hover { background: #dc2626; }
     .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; }
     /* Botão "Ver todos" do card de Últimos Registros: pill, como na foto. */
-    .btn-pill { border-radius: 999px; padding: 8px 16px; font-size: 13px; background: #f1f5f9; border-color: transparent; }
+    .btn-pill { border-radius: 999px; padding: 8px 16px; font-size: 13px; background: var(--bg-app); border-color: transparent; }
 
     /* Alvos de toque sem delay de duplo toque no celular. */
     .btn, .nav-btn, .fab-menu, .menu-item, .icon-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -318,7 +409,7 @@
     .card-subtitle { font-size: 13px; color: var(--text-muted); }
     /* Caixa interna cinza-clara do estado vazio dos gráficos. */
     .chart-empty {
-      background: #f1f5f9; border-radius: 16px; padding: 32px 16px;
+      background: var(--bg-app); border-radius: 16px; padding: 32px 16px;
       display: flex; flex-direction: column; align-items: center; gap: 10px;
       color: var(--text-secondary); text-align: center; font-size: 14px;
     }
@@ -344,7 +435,7 @@
     input[type="text"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"], select {
       width: 100%; padding: 12px; border: 1px solid var(--border);
       border-radius: 12px; font-size: 14px; font-family: inherit;
-      color: var(--text-primary); background: #fff;
+      color: var(--text-primary); background: var(--bg-input);
     }
     .input-group input { padding-left: 36px; }
     .toolbar-filters select { width: auto; min-width: 165px; }
@@ -353,12 +444,28 @@
     .table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
     table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
     thead th {
-      background: #f8fafc; color: var(--text-secondary);
+      background: var(--bg-hover); color: var(--text-secondary);
       font-weight: 600; font-size: 12px; text-transform: uppercase;
       padding: 13px 18px; border-bottom: 1px solid var(--border); white-space: nowrap;
     }
     tbody td { padding: 14px 18px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-    tbody tr:hover { background: #f8fafc; }
+    tbody tr:hover { background: var(--bg-hover); }
+
+    /* Edição inline na tabela (estilo Excel): um clique na célula abre o
+       editor; Enter ou sair da célula salva, Esc cancela, Tab vai para a
+       próxima célula editável. A fonte 16px no celular vem da regra de
+       input/select do bloco responsivo (evita o zoom do iOS). */
+    td.cell-editable { cursor: text; }
+    td.cell-editable:hover { background: var(--bg-hover); }
+    input.cell-input, select.cell-input {
+      width: 100%; min-width: 0; padding: 8px 10px;
+      border: 1.5px solid var(--primary); border-radius: 8px;
+      font-size: 14px; font-family: inherit;
+      color: var(--text-primary); background: var(--bg-input);
+    }
+    input.cell-input.cell-input-error, select.cell-input.cell-input-error { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18); }
+    .cell-input-error-msg { font-size: 12px; color: var(--danger); margin-top: 4px; }
+    .edit-hint { font-size: 12px; color: var(--text-muted); padding: 10px 20px 0; }
     tbody tr:last-child td { border-bottom: none; }
 
     .client-name { font-weight: 600; }
@@ -373,22 +480,22 @@
 
     .actions-cell { display: flex; gap: 6px; }
     .icon-btn {
-      background: #fff; border: 1px solid var(--border); color: var(--text-secondary);
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-secondary);
       padding: 6px 8px; border-radius: 7px; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
     }
-    .icon-btn:hover { background: #f1f5f9; color: var(--text-primary); }
+    .icon-btn:hover { background: var(--bg-app); color: var(--text-primary); }
     .icon-btn.delete:hover { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
     .icon-btn svg { width: 15px; height: 15px; }
 
     .table-footer {
-      padding: 14px 20px; background: #f8fafc; border-top: 1px solid var(--border);
+      padding: 14px 20px; background: var(--bg-hover); border-top: 1px solid var(--border);
       display: flex; justify-content: space-between; align-items: center;
       font-size: 13px; color: var(--text-secondary); flex-wrap: wrap; gap: 10px;
     }
 
     .empty-state { text-align: center; padding: 48px 20px; color: var(--text-muted); }
-    .import-errors { margin: 12px 16px 0; padding: 12px 14px; border: 1px solid #f59e0b; background: #fffbeb; border-radius: 10px; font-size: 13px; text-align: left; }
+    .import-errors { margin: 12px 16px 0; padding: 12px 14px; border: 1px solid var(--warning); background: var(--warning-bg); border-radius: 10px; font-size: 13px; text-align: left; }
     .import-errors-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
     .import-errors ul { margin: 0; padding-left: 18px; max-height: 160px; overflow-y: auto; }
     .import-errors li { margin: 2px 0; }
@@ -405,7 +512,7 @@
       display: none; align-items: center; justify-content: center; z-index: 90; padding: 16px;
     }
     .modal-backdrop.open { display: flex; }
-    .modal { background: #fff; border-radius: var(--radius); max-width: 420px; width: 100%; padding: 24px; box-shadow: var(--shadow-lg); }
+    .modal { background: var(--bg-card); border-radius: var(--radius); max-width: 420px; width: 100%; padding: 24px; box-shadow: var(--shadow-lg); }
     .modal h3 { font-size: 17px; margin-bottom: 8px; }
     .modal p { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
@@ -526,7 +633,7 @@
     .auth-brand .brand-icon { width: 48px; height: 48px; font-size: 18px; border-radius: 14px; }
     .auth-title { font-size: 22px; font-weight: 700; }
     .auth-subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
-    .oauth-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: #ffffff; border: 1px solid var(--border); border-radius: 14px; padding: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); cursor: pointer; min-height: 48px; }
+    .oauth-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); cursor: pointer; min-height: 48px; }
     .oauth-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
     .oauth-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .oauth-btn + .oauth-btn { margin-top: 10px; }
@@ -731,6 +838,7 @@
               </select>
             </div>
           </div>
+          <p class="edit-hint">Dica: toque em uma célula para editar direto na tabela. Enter salva, Esc cancela e Tab vai para a próxima célula.</p>
 
           <!-- Relatório de erros da importação de CSV: aparece só quando
                alguma linha não foi importada; fecha no botão ou na próxima
@@ -861,6 +969,14 @@
       </span>
     </button>
     <input type="file" id="import-csv-input" accept=".csv,text/csv" hidden />
+    <button class="menu-item" id="btn-tema" role="menuitem" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Modo escuro</span>
+        <span class="menu-line-2" id="tema-estado">Atualmente: claro</span>
+      </span>
+      <span class="theme-switch" id="tema-switch" aria-hidden="true"></span>
+    </button>
     <button class="menu-item" id="btn-logout" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
       <span class="menu-lines">
@@ -900,6 +1016,7 @@
     };
 
     let currentRecords = [];
+    let recentRecords = [];
     let editingId = null;
     let pendingDeleteId = null;
     let currentPage = 1;
@@ -1019,6 +1136,7 @@
         const ticketBruto = resumo.totalRegistros > 0 ? resumo.somaGeral / resumo.totalRegistros : 0;
         document.getElementById("kpi-ticket").textContent = formatBRL(ticketBruto);
 
+        recentRecords = resumo.recentes;
         renderDonutChart(resumo.totalRegistros, resumo.porStatus);
         renderBarChart(resumo.totalRegistros, resumo.porStatus);
         renderRecentList(resumo.recentes);
@@ -1071,10 +1189,10 @@
 
       container.innerHTML = `
         <svg width="170" height="170" viewBox="0 0 170 170">
-          <circle cx="85" cy="85" r="${radius}" fill="transparent" stroke="#f1f5f9" stroke-width="22" />
+          <circle cx="85" cy="85" r="${radius}" fill="transparent" style="stroke: var(--bg-app);" stroke-width="22" />
           ${circlesSVG}
-          <text x="85" y="81" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">${total}</text>
-          <text x="85" y="99" text-anchor="middle" font-size="11" fill="#64748b">registros</text>
+          <text x="85" y="81" text-anchor="middle" font-size="22" font-weight="700" class="donut-total">${total}</text>
+          <text x="85" y="99" text-anchor="middle" font-size="11" class="donut-label">registros</text>
         </svg>
         <div class="legend-list">${legendHTML}</div>
       `;
@@ -1100,7 +1218,7 @@
                     <span style="font-weight: 600; color: var(--text-secondary);">${escapeHTML(s.status)}</span>
                     <strong>${formatBRL(s.totalValor)}</strong>
                   </div>
-                  <div style="height: 12px; background: #f1f5f9; border-radius: 99px; overflow: hidden;">
+                  <div style="height: 12px; background: var(--bg-app); border-radius: 99px; overflow: hidden;">
                     <div style="height: 100%; width: ${widthPct}%; background: ${color}; border-radius: 99px; transition: width 0.35s ease;"></div>
                   </div>
                 </div>
@@ -1123,13 +1241,13 @@
           const cfg = STATUS_CONFIG[r.status] || STATUS_CONFIG["Pendente"];
           return `
             <tr>
-              <td>
+              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="nome" title="Clique para editar">
                 <div class="client-name">${escapeHTML(r.nome)}</div>
                 <div class="client-date">${formatDate(r.createdAt)}</div>
               </td>
-              <td>${escapeHTML(r.email)}</td>
-              <td><strong>${formatBRL(r.valor)}</strong></td>
-              <td><span class="badge ${cfg.badgeClass}"><span class="badge-dot"></span>${escapeHTML(r.status)}</span></td>
+              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="email" title="Clique para editar">${escapeHTML(r.email)}</td>
+              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="valor" title="Clique para editar"><strong>${formatBRL(r.valor)}</strong></td>
+              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="status" title="Clique para editar"><span class="badge ${cfg.badgeClass}"><span class="badge-dot"></span>${escapeHTML(r.status)}</span></td>
             </tr>
           `;
         })
@@ -1192,14 +1310,14 @@
             const cfg = STATUS_CONFIG[r.status] || STATUS_CONFIG["Pendente"];
             return `
               <tr>
-                <td>
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="nome" title="Clique para editar">
                   <div class="client-name">${escapeHTML(r.nome)}</div>
                   <div class="client-date">Cadastrado em ${formatDate(r.createdAt)}</div>
                 </td>
-                <td>${escapeHTML(r.email)}</td>
-                <td>${escapeHTML(r.telefone)}</td>
-                <td><strong>${formatBRL(r.valor)}</strong></td>
-                <td><span class="badge ${cfg.badgeClass}"><span class="badge-dot"></span>${escapeHTML(r.status)}</span></td>
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="email" title="Clique para editar">${escapeHTML(r.email)}</td>
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="telefone" title="Clique para editar">${escapeHTML(r.telefone)}</td>
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="valor" title="Clique para editar"><strong>${formatBRL(r.valor)}</strong></td>
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="status" title="Clique para editar"><span class="badge ${cfg.badgeClass}"><span class="badge-dot"></span>${escapeHTML(r.status)}</span></td>
                 <td>
                   <div class="actions-cell">
                     <button class="icon-btn" title="Editar" onclick="openEdit(${r.id})">
@@ -1225,6 +1343,187 @@
       // Sem total filtrado na API, "Próximo" desabilita quando a página veio incompleta.
       document.getElementById("btn-next-page").disabled = list.length < PAGE_SIZE;
     }
+
+    // ---------------- Edição inline na tabela (estilo Excel) ----------------
+    // Um clique numa célula editável abre o editor; Enter ou sair da célula
+    // salva via PUT /api/registros/{id} (o mesmo endpoint do formulário);
+    // Esc cancela e restaura o valor; Tab salva e abre a próxima célula
+    // editável. ID e Data de Cadastro não são editáveis. O botão "Editar"
+    // (formulário), "Excluir", paginação, busca e ordenação não mudam.
+    const EDITABLE_FIELDS = ["nome", "email", "telefone", "valor", "status"];
+    let activeEdit = null; // { td, record, field, input }
+    let commitPromise = null;
+
+    // Espelha CsvUtils.parseValor no backend: "1.234,56" ou "1234.56".
+    // "1.234" sem vírgula é lido como 1,234 no formato simples.
+    const parseValorBR = (texto) => {
+      const t = String(texto ?? "").trim();
+      if (!t) return null;
+      const normalizado = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t;
+      const n = Number(normalizado);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    const formatValorInput = (v) =>
+      new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
+
+    function mostrarErroCelula(input, msg) {
+      input.classList.add("cell-input-error");
+      let errEl = input.parentElement.querySelector(".cell-input-error-msg");
+      if (!errEl) {
+        errEl = document.createElement("div");
+        errEl.className = "cell-input-error-msg";
+        input.parentElement.appendChild(errEl);
+      }
+      errEl.textContent = msg;
+      showToast(msg, true);
+      input.focus();
+    }
+
+    function renderTabelaAtiva() {
+      if (document.getElementById("view-records").classList.contains("active")) renderTable(currentRecords);
+      else renderRecentList(recentRecords);
+    }
+
+    function cancelCellEdit() {
+      if (!activeEdit) return;
+      activeEdit = null;
+      renderTabelaAtiva();
+    }
+
+    async function doCommitCellEdit() {
+      if (!activeEdit) return true;
+      const { record, field, input } = activeEdit;
+      const payload = { nome: record.nome, email: record.email, telefone: record.telefone, valor: record.valor, status: record.status };
+      if (field === "valor") {
+        const parsed = parseValorBR(input.value);
+        if (parsed === null) {
+          mostrarErroCelula(input, "Informe um valor válido.");
+          return false;
+        }
+        payload.valor = parsed;
+      } else {
+        payload[field] = input.value.trim();
+      }
+      // Nada mudou: só restaura a célula, sem chamar a API.
+      const mudou = field === "valor" ? payload.valor !== Number(record.valor) : payload[field] !== record[field];
+      if (!mudou) {
+        cancelCellEdit();
+        return true;
+      }
+      try {
+        const atualizado = await apiFetch(`/api/registros/${record.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        Object.assign(record, atualizado);
+        activeEdit = null;
+        renderTabelaAtiva();
+        loadDashboard();
+        return true;
+      } catch (e) {
+        // 400 de validação: borda vermelha + toast, sem perder o digitado.
+        // 404 (registro sumiu): sai da edição e recarrega a lista.
+        if (e.status === 404) {
+          activeEdit = null;
+          renderTabelaAtiva();
+          showToast(e.message, true);
+          return true;
+        }
+        mostrarErroCelula(input, e.message);
+        return false;
+      }
+    }
+
+    function commitCellEdit() {
+      if (!activeEdit) return Promise.resolve(true);
+      if (commitPromise) return commitPromise;
+      commitPromise = doCommitCellEdit().finally(() => { commitPromise = null; });
+      return commitPromise;
+    }
+
+    function openCellEditor(td, record) {
+      const field = td.dataset.editField;
+      let input;
+      if (field === "status") {
+        input = document.createElement("select");
+        input.className = "cell-input";
+        input.innerHTML = Object.keys(STATUS_CONFIG)
+          .map((s) => `<option value="${escapeHTML(s)}"${s === record.status ? " selected" : ""}>${escapeHTML(s)}</option>`)
+          .join("");
+      } else {
+        input = document.createElement("input");
+        input.className = "cell-input";
+        input.type = field === "email" ? "email" : field === "telefone" ? "tel" : "text";
+        if (field === "telefone") input.maxLength = 19;
+        if (field === "nome") input.maxLength = 120;
+        if (field === "valor") {
+          input.inputMode = "decimal";
+          input.value = formatValorInput(record.valor);
+        } else {
+          input.value = String(record[field] ?? "");
+        }
+        if (field === "telefone") input.addEventListener("input", () => { input.value = maskPhone(input.value); });
+      }
+      td.innerHTML = "";
+      td.appendChild(input);
+      activeEdit = { td, record, field, input };
+      input.focus();
+      if (input.select) input.select();
+      input.addEventListener("blur", () => { commitCellEdit(); });
+      input.addEventListener("keydown", async (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          await commitCellEdit();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          cancelCellEdit();
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          const ok = await commitCellEdit();
+          if (ok) abrirProximaCelula(record.id, field);
+        }
+      });
+    }
+
+    // Abre a próxima célula editável da tabela visível: a seguinte na mesma
+    // linha, ou a primeira da próxima linha; no fim da tabela, sai da edição.
+    function abrirProximaCelula(id, field) {
+      const container = document.getElementById("view-records").classList.contains("active")
+        ? document.getElementById("records-tbody") : document.getElementById("recent-tbody");
+      const tds = Array.from(container.querySelectorAll("td.cell-editable"));
+      const atual = tds.findIndex((td) => Number(td.dataset.editId) === id && td.dataset.editField === field);
+      const alvo = atual >= 0 ? tds[atual + 1] : null;
+      if (alvo) startCellEdit(alvo);
+    }
+
+    async function startCellEdit(td) {
+      if (activeEdit && activeEdit.td === td) return;
+      // Salva a edição anterior antes de abrir outra; se falhar, fica nela.
+      if (activeEdit) {
+        const ok = await commitCellEdit();
+        if (!ok) return;
+        // A tabela foi re-renderizada: re-localiza a célula clicada SÓ na
+        // tabela visível — a outra tabela (escondida) tem as mesmas células
+        // e um querySelector no documento pegaria a errada.
+        const container = document.getElementById("view-records").classList.contains("active")
+          ? document.getElementById("records-tbody") : document.getElementById("recent-tbody");
+        const relocalizada = container.querySelector(`td.cell-editable[data-edit-id="${td.dataset.editId}"][data-edit-field="${td.dataset.editField}"]`);
+        if (!relocalizada) return;
+        td = relocalizada;
+      }
+      const id = Number(td.dataset.editId);
+      const field = td.dataset.editField;
+      const record = currentRecords.find((r) => r.id === id) || recentRecords.find((r) => r.id === id);
+      if (!record || !EDITABLE_FIELDS.includes(field)) return;
+      openCellEditor(td, record);
+    }
+
+    function onTableCellClick(e) {
+      const td = e.target.closest("td.cell-editable");
+      if (!td) return;
+      startCellEdit(td);
+    }
+    document.getElementById("records-tbody").addEventListener("click", onTableCellClick);
+    document.getElementById("recent-tbody").addEventListener("click", onTableCellClick);
 
     function resetForm() {
       editingId = null;
@@ -1453,6 +1752,31 @@
     // Exportar fecha o menu ao escolher o item (o download já foi iniciado).
     document.getElementById("btn-export-csv").addEventListener("click", closeMenu);
     document.getElementById("btn-import-csv").addEventListener("click", closeMenu);
+
+    // ---------------- Modo claro / escuro ----------------
+    // A escolha fica em localStorage (vendi-tema: claro|escuro); sem nada
+    // salvo, vale a preferência do sistema. O script no <head> já aplicou
+    // o tema antes da pintura para não piscar o tema errado. O menu fica
+    // aberto ao trocar, para o usuário ver a mudança na hora.
+    const TEMA_KEY = "vendi-tema";
+    function temaAtual() {
+      return document.documentElement.getAttribute("data-theme") === "escuro" ? "escuro" : "claro";
+    }
+    function aplicarTema(tema, salvar = true) {
+      const t = tema === "escuro" ? "escuro" : "claro";
+      document.documentElement.setAttribute("data-theme", t);
+      if (salvar) { try { localStorage.setItem(TEMA_KEY, t); } catch (e) {} }
+      const btn = document.getElementById("btn-tema");
+      const sw = document.getElementById("tema-switch");
+      const estado = document.getElementById("tema-estado");
+      if (btn) btn.setAttribute("aria-pressed", t === "escuro" ? "true" : "false");
+      if (sw) sw.classList.toggle("on", t === "escuro");
+      if (estado) estado.textContent = t === "escuro" ? "Atualmente: escuro" : "Atualmente: claro";
+    }
+    document.getElementById("btn-tema").addEventListener("click", () => {
+      aplicarTema(temaAtual() === "escuro" ? "claro" : "escuro");
+    });
+    aplicarTema(temaAtual(), false);
 
     // ---------------- Login / verificação / OAuth ----------------
     let authMode = "login"; // "login" | "registrar"

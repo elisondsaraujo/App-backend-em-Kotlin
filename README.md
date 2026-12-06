@@ -236,3 +236,35 @@ e salva CSV nesse mesmo formato.
   "motivo": "..." }] }` (no máximo os primeiros 50 erros; o total de
   ignorados vai em `ignorados`). No menu, o item "Importar CSV" fica ao
   lado de "Exportar CSV" e mostra o resumo e os erros na tela.
+
+### Modo claro / escuro
+
+No menu (OPÇÕES), o item "Modo escuro" alterna o tema do app na hora,
+sem recarregar a página. A escolha fica salva no navegador
+(`localStorage`, chave `vendi-tema`: `claro` ou `escuro`); sem nada
+salvo, vale a preferência do sistema (`prefers-color-scheme`). O tema
+salvo é aplicado antes da pintura da página, para não piscar o tema
+errado ao abrir. O header índigo escuro fica igual nos dois modos; o
+modo claro continua exatamente como antes.
+
+### Edição inline na tabela (estilo Excel)
+
+Na tabela de registros (lista completa e "Últimos Registros" do
+painel), Nome, E-mail, Telefone, Valor e Status são editáveis direto
+na célula — ID e Data de Cadastro não são. Um clique (ou toque) na
+célula abre o editor; Status vira uma lista com os status válidos e
+Valor aceita o formato pt-BR (`1.234,56`) ou simples (`1234.56`).
+
+- **Enter** ou sair da célula salva (o mesmo `PUT /api/registros/{id}`
+  do formulário, com as mesmas regras de validação e o mesmo usuário).
+- **Esc** cancela e restaura o valor anterior.
+- **Tab** salva e abre a próxima célula editável (seguinte na mesma
+  linha ou primeira da próxima linha).
+- Erro de validação mostra a mensagem do servidor num toast e numa
+  borda vermelha na célula, sem perder o valor digitado — a célula
+  continua em edição até corrigir ou cancelar com Esc.
+
+Depois de salvar, a linha é atualizada no lugar e os KPIs do painel
+são recarregados, sem recarregar a página e sem trocar de página. O
+botão "Editar" (abre o formulário) e "Excluir" (com confirmação)
+continuam funcionando como antes.
