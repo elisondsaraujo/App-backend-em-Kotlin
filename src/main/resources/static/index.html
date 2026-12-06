@@ -517,6 +517,17 @@
     .modal p { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 
+    /* Pré-visualização da importação: modal mais largo com a tabela
+       formatada (delimitador detectado, colunas e primeiras linhas). */
+    .modal-wide { max-width: 720px; }
+    .preview-table-wrap { max-height: 300px; overflow: auto; margin: 12px 0; border: 1px solid var(--border); border-radius: 10px; }
+    .preview-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .preview-table th, .preview-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    .preview-table th { background: var(--primary-light); color: var(--text-primary); position: sticky; top: 0; }
+    .preview-table tr:last-child td { border-bottom: none; }
+    .preview-delimitador { font-size: 13px; color: var(--text-secondary); margin-bottom: 4px; }
+    #import-preview-erros ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); max-height: 110px; overflow-y: auto; }
+
     .toast-container { position: fixed; bottom: calc(var(--tabbar-height) + 108px + env(safe-area-inset-bottom, 0px)); right: 24px; z-index: 80; display: flex; flex-direction: column; gap: 10px; }
     .toast {
       background: var(--bg-dark); color: #fff; padding: 12px 18px;
@@ -968,6 +979,13 @@
         <span class="menu-line-2">Adicionar registros de uma planilha</span>
       </span>
     </button>
+    <button class="menu-item" id="btn-export-xlsx" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Exportar Excel</span>
+        <span class="menu-line-2">Baixar todos os registros em .xlsx</span>
+      </span>
+    </button>
     <input type="file" id="import-csv-input" accept=".csv,text/csv" hidden />
     <button class="menu-item" id="btn-tema" role="menuitem" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -1001,6 +1019,27 @@
       <div class="modal-actions">
         <button class="btn btn-outline" id="btn-cancel-delete">Cancelar</button>
         <button class="btn btn-danger" id="btn-confirm-delete">Excluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pré-visualização da importação: mostra a tabela formatada (como o
+       csvtotable.com) antes de confirmar. Nada é importado até confirmar. -->
+  <div class="modal-backdrop" id="import-preview-modal">
+    <div class="modal modal-wide">
+      <h3>Pré-visualização da importação</h3>
+      <p id="import-preview-resumo"></p>
+      <p class="preview-delimitador" id="import-preview-delimitador"></p>
+      <div class="preview-table-wrap">
+        <table class="preview-table">
+          <thead id="import-preview-head"></thead>
+          <tbody id="import-preview-body"></tbody>
+        </table>
+      </div>
+      <div id="import-preview-erros"></div>
+      <div class="modal-actions">
+        <button class="btn btn-outline" id="btn-cancel-import-preview" type="button">Cancelar</button>
+        <button class="btn btn-primary" id="btn-confirm-import-preview" type="button">Confirmar importação</button>
       </div>
     </div>
   </div>
@@ -1590,10 +1629,70 @@
       }
     });
 
-    // Importar CSV: abre o seletor de arquivo e envia via multipart para
-    // /api/importar-csv, no mesmo formato da exportação. O servidor importa
-    // as linhas válidas e devolve as inválidas com linha e motivo; a lista
-    // e os KPIs são recarregados depois.
+    document.getElementById("btn-export-xlsx").addEventListener("click", async () => {
+      try {
+        const headers = {};
+        const token = getToken();
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const res = await fetch("/api/exportar-xlsx", { headers });
+        if (res.status === 401) {
+          clearToken();
+          mostrarLogin();
+          throw new Error("Faça login para continuar.");
+        }
+        if (!res.ok) throw new Error("Falha ao exportar Excel.");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `clientes-vendas-${new Date().toISOString().slice(0, 10)}.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast("Arquivo Excel exportado!");
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    });
+
+    // Importar CSV em dois passos (como a prévia do csvtotable.com): escolher
+    // o arquivo → mostrar a tabela formatada com o delimitador detectado e
+    // as primeiras linhas → confirmar importa de verdade; cancelar não
+    // importa nada. O arquivo escolhido fica guardado até confirmar.
+    let arquivoImportacao = null;
+
+    function nomeDelimitador(d) {
+      if (d === "\t") return "Tab";
+      if (d === ";") return ";";
+      if (d === ",") return ",";
+      if (d === "|") return "|";
+      return d || ";";
+    }
+
+    function fecharPreviaImportacao() {
+      document.getElementById("import-preview-modal").classList.remove("open");
+      arquivoImportacao = null;
+    }
+
+    function mostrarPreviaImportacao(data) {
+      document.getElementById("import-preview-resumo").textContent =
+        `${data.totalLinhas} linha(s) no arquivo: ${data.validas} válida(s), ${data.invalidas} com erro.`;
+      document.getElementById("import-preview-delimitador").textContent =
+        `Delimitador detectado: ${nomeDelimitador(data.delimitador)}`;
+      document.getElementById("import-preview-head").innerHTML =
+        `<tr>${data.colunas.map((c) => `<th>${escapeHTML(c)}</th>`).join("")}</tr>`;
+      document.getElementById("import-preview-body").innerHTML =
+        data.linhas.map((linha) => `<tr>${linha.map((c) => `<td>${escapeHTML(c)}</td>`).join("")}</tr>`).join("");
+      const errosEl = document.getElementById("import-preview-erros");
+      if (data.erros && data.erros.length > 0) {
+        errosEl.innerHTML = `<ul>${data.erros.map((e) => `<li>Linha ${e.linha}: ${escapeHTML(e.motivo)}</li>`).join("")}</ul>`;
+      } else {
+        errosEl.innerHTML = "";
+      }
+      document.getElementById("import-preview-modal").classList.add("open");
+    }
+
     document.getElementById("btn-import-csv").addEventListener("click", () => {
       document.getElementById("import-csv-input").click();
     });
@@ -1602,6 +1701,37 @@
       const arquivo = e.target.files[0];
       e.target.value = ""; // permite escolher o mesmo arquivo de novo
       if (!arquivo) return;
+      try {
+        const formData = new FormData();
+        formData.append("arquivo", arquivo);
+        const headers = {};
+        const token = getToken();
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const res = await fetch("/api/importar-csv/preview", { method: "POST", headers, body: formData });
+        if (res.status === 401) {
+          clearToken();
+          mostrarLogin();
+          throw new Error("Faça login para continuar.");
+        }
+        let data = null;
+        try { data = await res.json(); } catch {}
+        if (!res.ok) throw new Error(data && data.erro ? data.erro : "Falha ao ler o arquivo.");
+        arquivoImportacao = arquivo;
+        mostrarPreviaImportacao(data);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    document.getElementById("btn-cancel-import-preview").addEventListener("click", fecharPreviaImportacao);
+    document.getElementById("import-preview-modal").addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) fecharPreviaImportacao();
+    });
+
+    document.getElementById("btn-confirm-import-preview").addEventListener("click", async () => {
+      if (!arquivoImportacao) return;
+      const arquivo = arquivoImportacao;
+      fecharPreviaImportacao();
       try {
         const formData = new FormData();
         formData.append("arquivo", arquivo);
@@ -1752,6 +1882,7 @@
     // Exportar fecha o menu ao escolher o item (o download já foi iniciado).
     document.getElementById("btn-export-csv").addEventListener("click", closeMenu);
     document.getElementById("btn-import-csv").addEventListener("click", closeMenu);
+    document.getElementById("btn-export-xlsx").addEventListener("click", closeMenu);
 
     // ---------------- Modo claro / escuro ----------------
     // A escolha fica em localStorage (vendi-tema: claro|escuro); sem nada

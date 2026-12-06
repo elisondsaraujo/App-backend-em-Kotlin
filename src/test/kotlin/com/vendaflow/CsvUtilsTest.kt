@@ -124,4 +124,84 @@ class CsvUtilsTest {
         assertEquals(null, CsvUtils.parseValor("abc"))
         assertEquals(null, CsvUtils.parseValor("12,34,56"))
     }
+
+    // ------------------------- Detecção de delimitador -------------------------
+
+    @Test
+    fun `detecta virgula`() {
+        assertEquals(',', CsvUtils.detectarDelimitador("\"Nome\",\"E-mail\"\r\n\"Ana\",\"ana@exemplo.com\""))
+    }
+
+    @Test
+    fun `detecta ponto e virgula`() {
+        assertEquals(';', CsvUtils.detectarDelimitador("\"Nome\";\"E-mail\"\r\n\"Ana\";\"ana@exemplo.com\""))
+    }
+
+    @Test
+    fun `detecta tab`() {
+        assertEquals('\t', CsvUtils.detectarDelimitador("Nome\tE-mail\nAna\tana@exemplo.com"))
+    }
+
+    @Test
+    fun `detecta pipe`() {
+        assertEquals('|', CsvUtils.detectarDelimitador("Nome|E-mail\nAna|ana@exemplo.com"))
+    }
+
+    @Test
+    fun `delimitador dentro de aspas nao conta`() {
+        // `;` dentro do nome entre aspas não vence a vírgula real, e vice-versa.
+        assertEquals(',', CsvUtils.detectarDelimitador("\"Ana; Maria\",\"ana@exemplo.com\"\n\"Beto\",\"beto@exemplo.com\""))
+        assertEquals(';', CsvUtils.detectarDelimitador("\"Ana, Maria\";\"ana@exemplo.com\"\n\"Beto\";\"beto@exemplo.com\""))
+    }
+
+    @Test
+    fun `cabecalho com aspas e candidato entre aspas nos valores`() {
+        assertEquals(',', CsvUtils.detectarDelimitador("\"Nome\",\"E-mail\"\r\n\"Ana; Maria\",\"ana@exemplo.com\"\r\n\"Beto\",\"beto@exemplo.com\""))
+    }
+
+    @Test
+    fun `empate cai para ponto e virgula`() {
+        assertEquals(';', CsvUtils.detectarDelimitador("a;b,c\nd;e,f"))
+    }
+
+    @Test
+    fun `uma coluna so cai para ponto e virgula`() {
+        assertEquals(';', CsvUtils.detectarDelimitador("Nome\nAna\nBeto"))
+    }
+
+    @Test
+    fun `arquivo vazio cai para ponto e virgula`() {
+        assertEquals(';', CsvUtils.detectarDelimitador(""))
+    }
+
+    // ------------------------- Parser com outros delimitadores -------------------------
+
+    @Test
+    fun `parse com virgula`() {
+        assertEquals(
+            listOf(listOf("Ana", "ana@exemplo.com"), listOf("Beto", "beto@exemplo.com")),
+            CsvUtils.parse("\"Ana\",\"ana@exemplo.com\"\n\"Beto\",\"beto@exemplo.com\"", ',')
+        )
+    }
+
+    @Test
+    fun `parse com tab`() {
+        assertEquals(
+            listOf(listOf("Ana", "ana@exemplo.com")),
+            CsvUtils.parse("Ana\tana@exemplo.com", '\t')
+        )
+    }
+
+    @Test
+    fun `parse com pipe e virgula dentro de aspas nao separa`() {
+        assertEquals(
+            listOf(listOf("Ana, Maria", "ana@exemplo.com")),
+            CsvUtils.parse("\"Ana, Maria\"|\"ana@exemplo.com\"", '|')
+        )
+    }
+
+    @Test
+    fun `parse sem delimitador continua ponto e virgula`() {
+        assertEquals(listOf(listOf("a", "b")), CsvUtils.parse("\"a\";\"b\""))
+    }
 }

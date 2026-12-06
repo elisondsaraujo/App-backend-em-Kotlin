@@ -245,4 +245,135 @@ class ImportCsvTest {
         assertEquals(1, resultado.importados)
         assertEquals(0, resultado.ignorados)
     }
+
+    // ------------------------- Detecção de delimitador na importação -------------------------
+
+    private fun linhaDelim(
+        delimitador: String,
+        nome: String = "Ana",
+        email: String = "ana@exemplo.com",
+        telefone: String = "11999999999",
+        valor: String = "1.234,56",
+        status: String = "Concluída",
+        id: String = "999",
+        data: String = "01/01/2020"
+    ): String = listOf(id, nome, email, telefone, valor, status, data)
+        .joinToString(delimitador) { "\"$it\"" }
+
+    private fun cabecalhoDelim(delimitador: String): String =
+        listOf("ID", "Nome", "E-mail", "Telefone", "Valor (R$)", "Status", "Data de Cadastro")
+            .joinToString(delimitador) { "\"$it\"" }
+
+    private fun csvDelim(delimitador: String, vararg linhas: String): ByteArray {
+        val texto = (listOf(cabecalhoDelim(delimitador)) + linhas).joinToString("\r\n")
+        return texto.toByteArray(Charsets.UTF_8)
+    }
+
+    @Test
+    fun `importa CSV com virgula`() {
+        val usuario = novoUsuario()
+        val resultado = Database.importarCsvBytes(
+            csvDelim(",", linhaDelim(","), linhaDelim(",", nome = "Beto", email = "beto@exemplo.com")),
+            usuario
+        )
+        assertEquals(2, resultado.importados)
+        assertEquals(0, resultado.ignorados)
+        assertEquals(2, Database.listar("", "Todos", "recentes", usuarioId = usuario).size)
+    }
+
+    @Test
+    fun `importa CSV com tab`() {
+        val usuario = novoUsuario()
+        val resultado = Database.importarCsvBytes(
+            csvDelim("\t", linhaDelim("\t")),
+            usuario
+        )
+        assertEquals(1, resultado.importados)
+        assertEquals(0, resultado.ignorados)
+    }
+
+    @Test
+    fun `importa CSV com pipe`() {
+        val usuario = novoUsuario()
+        val resultado = Database.importarCsvBytes(
+            csvDelim("|", linhaDelim("|")),
+            usuario
+        )
+        assertEquals(1, resultado.importados)
+        assertEquals(0, resultado.ignorados)
+    }
+
+    @Test
+    fun `ponto e virgula dentro de aspas nao confunde a deteccao de virgula`() {
+        val usuario = novoUsuario()
+        val resultado = Database.importarCsvBytes(
+            csvDelim(",", linhaDelim(",", nome = "Ana; Maria")),
+            usuario
+        )
+        assertEquals(1, resultado.importados)
+        assertEquals("Ana; Maria", Database.listar("", "Todos", "recentes", usuarioId = usuario)[0].nome)
+    }
+
+    // ------------------------- Prévia da importação -------------------------
+
+    @Test
+    fun `previa devolve delimitador colunas linhas e contagens sem importar nada`() {
+        val usuario = novoUsuario()
+        val previa = Database.preverImportacaoCsvBytes(
+            csv(
+                linha(),
+                linha(nome = "Beto", email = "beto@exemplo.com"),
+                linha(nome = "", email = "ruim@exemplo.com")
+            ),
+            usuario
+        )
+        assertEquals(";", previa.delimitador)
+        assertEquals(listOf("Nome", "E-mail", "Telefone", "Valor (R$)", "Status"), previa.colunas)
+        assertEquals(3, previa.totalLinhas)
+        assertEquals(2, previa.validas)
+        assertEquals(1, previa.invalidas)
+        assertEquals(1, previa.erros.size)
+        assertEquals(4, previa.erros[0].linha)
+        assertEquals(3, previa.linhas.size)
+        assertEquals("Ana", previa.linhas[0][0])
+        assertEquals("ana@exemplo.com", previa.linhas[0][1])
+        // Nada foi importado.
+        assertEquals(0, Database.listar("", "Todos", "recentes", usuarioId = usuario).size)
+    }
+
+    @Test
+    fun `previa detecta virgula e mapeia as colunas`() {
+        val usuario = novoUsuario()
+        val previa = Database.preverImportacaoCsvBytes(
+            csvDelim(",", linhaDelim(",")),
+            usuario
+        )
+        assertEquals(",", previa.delimitador)
+        assertEquals(1, previa.totalLinhas)
+        assertEquals(1, previa.validas)
+        assertEquals(0, previa.invalidas)
+        assertEquals("1.234,56", previa.linhas[0][3])
+    }
+
+    @Test
+    fun `previa mostra no maximo 10 linhas e 10 erros`() {
+        val usuario = novoUsuario()
+        val linhas = (1..12).map { i -> linha(nome = "Cliente $i", email = "nao-e-email-$i") }
+        val previa = Database.preverImportacaoCsvBytes(csv(*linhas.toTypedArray()), usuario)
+        assertEquals(12, previa.totalLinhas)
+        assertEquals(0, previa.validas)
+        assertEquals(12, previa.invalidas)
+        assertEquals(10, previa.linhas.size)
+        assertEquals(10, previa.erros.size)
+        assertEquals(0, Database.listar("", "Todos", "recentes", usuarioId = usuario).size)
+    }
+
+    @Test
+    fun `previa de arquivo vazio responde 400`() {
+        val usuario = novoUsuario()
+        val erro = assertFailsWith<Database.CsvImportInvalido> {
+            Database.preverImportacaoCsvBytes(byteArrayOf(), usuario)
+        }
+        assertEquals(400, erro.httpStatus)
+    }
 }

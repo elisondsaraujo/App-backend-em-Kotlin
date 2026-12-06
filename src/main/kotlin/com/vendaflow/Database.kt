@@ -706,10 +706,44 @@ object Database {
     /** Máximo de erros devolvidos na resposta (o total vai em `ignorados`). */
     const val MAX_IMPORT_ERROS = 50
 
+    /** Máximo de linhas de dados e de erros devolvidos na prévia. */
+    const val MAX_PREVIA_LINHAS = 10
+    const val MAX_PREVIA_ERROS = 10
+
     /**
-     * Importa registros do CSV no formato exato da exportação (mesmo que o
-     * Excel abre e salva): `;`, aspas duplas, BOM opcional, valores em
-     * pt-BR ("1.234,56") ou simples ("1234.56").
+     * Análise de um CSV para importar — o que a importação
+     * ([importarCsvBytes]) e a prévia ([preverImportacaoCsvBytes])
+     * compartilham: mesmo parser, mesma detecção de delimitador e mesma
+     * validação por linha. A prévia só não insere nada.
+     */
+    class AnaliseCsv internal constructor(
+        val delimitador: Char,
+        val colunas: List<String>,
+        val linhasPrevias: List<List<String>>,
+        val totalLinhas: Int,
+        val validos: List<RegistroInput>,
+        val erros: List<ErroImportacaoCsv>
+    )
+
+    /** Resposta da prévia (POST /api/importar-csv/preview). */
+    @Serializable
+    data class PreviaImportacaoCsv(
+        val delimitador: String,
+        val colunas: List<String>,
+        val linhas: List<List<String>>,
+        val totalLinhas: Int,
+        val validas: Int,
+        val invalidas: Int,
+        val erros: List<ErroImportacaoCsv>
+    )
+
+    /**
+     * Analisa um CSV para importar: detecta o delimitador
+     * ([CsvUtils.detectarDelimitador]: `,`, `;`, tab ou `|`; sem delimitador
+     * claro cai em `;`, o formato da exportação do app), faz o parse e
+     * valida cada linha. O formato da exportação (`;`, aspas duplas, BOM
+     * opcional, valores em pt-BR "1.234,56" ou simples "1234.56") continua
+     * funcionando exatamente como antes.
      *
      * - O cabeçalho é mapeado pelo nome da coluna (sem diferenciar
      *   maiúsculas/minúsculas, com trim, em qualquer ordem). As colunas
@@ -722,12 +756,13 @@ object Database {
      *   próprio arquivo — é erro da linha, não duplicata silenciosa: o
      *   usuário decide o que fazer com a linha (editar, apagar ou importar
      *   de outro jeito). A comparação ignora maiúsculas/minúsculas.
-     * - Todas as linhas são validadas antes de inserir qualquer uma; as
-     *   válidas entram numa única transação (se a inserção falhar, nada é
-     *   importado). Os registros pertencem ao [usuarioId], como na exportação.
+     * - Todas as linhas são validadas antes de inserir qualquer uma. Os
+     *   registros pertencem ao [usuarioId], como na exportação.
      */
-    fun importarCsvBytes(bytes: ByteArray, usuarioId: Long): ResultadoImportacaoCsv {
-        val linhas = CsvUtils.parseBytes(bytes)
+    private fun analisarCsvBytes(bytes: ByteArray, usuarioId: Long): AnaliseCsv {
+        val texto = bytes.toString(Charsets.UTF_8)
+        val delimitador = CsvUtils.detectarDelimitador(texto)
+        val linhas = CsvUtils.parse(texto, delimitador)
         if (linhas.isEmpty()) {
             throw CsvImportInvalido(400, "O arquivo CSV está vazio.")
         }
@@ -812,6 +847,35 @@ object Database {
             validos.add(input)
         }
 
+        // Colunas reconhecidas, na ordem em que aparecem no cabeçalho, e as
+        // primeiras linhas já mapeadas para elas (o que a prévia mostra).
+        val colunasComIndice = listOf(
+            "Nome" to idxNome!!,
+            "E-mail" to idxEmail!!,
+            "Telefone" to idxTelefone!!,
+            "Valor (R$)" to idxValor!!,
+            "Status" to idxStatus!!
+        ).sortedBy { it.second }
+        return AnaliseCsv(
+            delimitador = delimitador,
+            colunas = colunasComIndice.map { it.first },
+            linhasPrevias = dados.take(MAX_PREVIA_LINHAS).map { linha ->
+                colunasComIndice.map { (_, idx) -> celula(linha, idx) }
+            },
+            totalLinhas = dados.size,
+            validos = validos,
+            erros = erros
+        )
+    }
+
+    /**
+     * Importa registros de um CSV (ver [analisarCsvBytes]). As linhas
+     * válidas entram numa única transação (se a inserção falhar, nada é
+     * importado); as inválidas são reportadas com linha e motivo.
+     */
+    fun importarCsvBytes(bytes: ByteArray, usuarioId: Long): ResultadoImportacaoCsv {
+        val analise = analisarCsvBytes(bytes, usuarioId)
+        val validos = analise.validos
         // Só depois de validar tudo: insere os válidos numa única transação.
         if (validos.isNotEmpty()) {
             withConnection { conn ->
@@ -845,8 +909,38 @@ object Database {
 
         return ResultadoImportacaoCsv(
             importados = validos.size,
-            ignorados = erros.size,
-            erros = erros.take(MAX_IMPORT_ERROS)
+            ignorados = analise.erros.size,
+            erros = analise.erros.take(MAX_IMPORT_ERROS)
         )
+    }
+
+    /**
+     * Prévia da importação: analisa o arquivo exatamente como
+     * [importarCsvBytes] faria (mesmo parser, mesma detecção de delimitador,
+     * mesma validação), mas NÃO importa nada. Devolve o delimitador
+     * detectado, as colunas reconhecidas, as primeiras linhas mapeadas e as
+     * contagens — o que o frontend mostra na tabela de prévia antes de o
+     * usuário confirmar a importação.
+     */
+    fun preverImportacaoCsvBytes(bytes: ByteArray, usuarioId: Long): PreviaImportacaoCsv {
+        val analise = analisarCsvBytes(bytes, usuarioId)
+        return PreviaImportacaoCsv(
+            delimitador = analise.delimitador.toString(),
+            colunas = analise.colunas,
+            linhas = analise.linhasPrevias,
+            totalLinhas = analise.totalLinhas,
+            validas = analise.validos.size,
+            invalidas = analise.erros.size,
+            erros = analise.erros.take(MAX_PREVIA_ERROS)
+        )
+    }
+
+    /**
+     * Exporta os registros do usuário para Excel (.xlsx) de verdade, com as
+     * mesmas colunas da exportação CSV — ver [XlsxUtils.gerarPlanilha].
+     */
+    fun exportarXlsxBytes(usuarioId: Long): ByteArray {
+        val todos = listar(query = "", status = "Todos", sort = "recentes", usuarioId = usuarioId)
+        return XlsxUtils.gerarPlanilha(todos)
     }
 }
