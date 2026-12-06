@@ -554,6 +554,11 @@
       padding: 12px 20px;
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       color: var(--lima-texto);
+      /* Preenche a altura do card: o grid estica os cards da mesma linha
+         para a mesma altura; sem isto, quando o vizinho tem a base mais
+         alta (ex.: "0% do total" em 2 linhas), sobra fundo do card
+         abaixo da base verde-limão. */
+      flex: 1;
     }
     .kpi-lime-num { font-size: 22px; font-weight: 800; color: var(--lima-texto); overflow-wrap: anywhere; }
     .kpi-lime-pill {
