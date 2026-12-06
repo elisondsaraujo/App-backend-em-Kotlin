@@ -19,8 +19,10 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
-    - name: Dar permissão ao Gradle
-      run: chmod +x gradlew
+    - name: Configurar Gradle 8.14
+      uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '8.14'
 
     - name: Compilar e testar com Gradle
-      run: ./gradlew build
+      run: gradle build --no-daemon
