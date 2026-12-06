@@ -131,6 +131,27 @@ object Database {
                     """.trimIndent()
                 )
                 st.execute("CREATE INDEX IF NOT EXISTS idx_sessoes_usuario ON sessoes(usuario_id)")
+                // Conexão do OneDrive (Microsoft Graph). NÃO é login: a
+                // Microsoft aqui conecta o OneDrive do usuário à conta
+                // Vendi que ele já tem — uma conexão por usuário. O
+                // refresh token é guardado CRIPTOGRAFADO (AES-256-GCM,
+                // ver Criptografia); o access token nunca é guardado, só
+                // vive em memória durante a requisição. O access token
+                // expira em ~1h e o refresh rotaciona a cada uso.
+                st.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS conexoes_microsoft (
+                        usuario_id INTEGER PRIMARY KEY,
+                        microsoft_user_id TEXT NOT NULL,
+                        email_microsoft TEXT NOT NULL,
+                        refresh_token_criptografado TEXT NOT NULL,
+                        access_token_expira_em INTEGER NOT NULL,
+                        criado_em INTEGER NOT NULL,
+                        atualizado_em INTEGER NOT NULL,
+                        FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+                    )
+                    """.trimIndent()
+                )
             }
 
             // Coluna de dono dos registros. O SQLite não tem IF NOT EXISTS
@@ -460,6 +481,99 @@ object Database {
         }
     }
 
+    // ------------------------------------------------------------------
+    // OneDrive (Microsoft Graph): conexão de arquivos do usuário.
+    //
+    // A conexão NÃO é um login: o usuário já está logado no Vendi e
+    // vincula o OneDrive dele. O refresh token é guardado criptografado
+    // (ver Criptografia) e rotaciona a cada uso; o access token nunca é
+    // guardado.
+    // ------------------------------------------------------------------
+
+    data class ConexaoMicrosoft(
+        val usuarioId: Long,
+        val microsoftUserId: String,
+        val emailMicrosoft: String,
+        val refreshTokenCriptografado: String,
+        val accessTokenExpiraEm: Long,
+        val criadoEm: Long,
+        val atualizadoEm: Long
+    )
+
+    private fun java.sql.ResultSet.toConexaoMicrosoft() = ConexaoMicrosoft(
+        usuarioId = getLong("usuario_id"),
+        microsoftUserId = getString("microsoft_user_id"),
+        emailMicrosoft = getString("email_microsoft"),
+        refreshTokenCriptografado = getString("refresh_token_criptografado"),
+        accessTokenExpiraEm = getLong("access_token_expira_em"),
+        criadoEm = getLong("criado_em"),
+        atualizadoEm = getLong("atualizado_em")
+    )
+
+    /** Salva (substituindo) a conexão do OneDrive do usuário. */
+    fun salvarConexaoMicrosoft(
+        usuarioId: Long,
+        microsoftUserId: String,
+        emailMicrosoft: String,
+        refreshTokenCriptografado: String,
+        accessTokenExpiraEm: Long
+    ) = withConnection { conn ->
+        val agora = System.currentTimeMillis()
+        conn.prepareStatement(
+            "INSERT INTO conexoes_microsoft (usuario_id, microsoft_user_id, email_microsoft, " +
+                "refresh_token_criptografado, access_token_expira_em, criado_em, atualizado_em) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?) " +
+                "ON CONFLICT(usuario_id) DO UPDATE SET microsoft_user_id = excluded.microsoft_user_id, " +
+                "email_microsoft = excluded.email_microsoft, " +
+                "refresh_token_criptografado = excluded.refresh_token_criptografado, " +
+                "access_token_expira_em = excluded.access_token_expira_em, " +
+                "atualizado_em = excluded.atualizado_em"
+        ).use { ps ->
+            ps.setLong(1, usuarioId)
+            ps.setString(2, microsoftUserId)
+            ps.setString(3, emailMicrosoft)
+            ps.setString(4, refreshTokenCriptografado)
+            ps.setLong(5, accessTokenExpiraEm)
+            ps.setLong(6, agora)
+            ps.setLong(7, agora)
+            ps.executeUpdate()
+        }
+    }
+
+    /** A conexão do OneDrive do usuário, ou null quando não conectou. */
+    fun buscarConexaoMicrosoft(usuarioId: Long): ConexaoMicrosoft? = withConnection { conn ->
+        conn.prepareStatement(
+            "SELECT usuario_id, microsoft_user_id, email_microsoft, refresh_token_criptografado, " +
+                "access_token_expira_em, criado_em, atualizado_em FROM conexoes_microsoft WHERE usuario_id = ?"
+        ).use { ps ->
+            ps.setLong(1, usuarioId)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.toConexaoMicrosoft() else null }
+        }
+    }
+
+    /** Atualiza o refresh token (rotação) e a expiração do access token. */
+    fun atualizarRefreshMicrosoft(usuarioId: Long, refreshTokenCriptografado: String, accessTokenExpiraEm: Long) =
+        withConnection { conn ->
+            conn.prepareStatement(
+                "UPDATE conexoes_microsoft SET refresh_token_criptografado = ?, " +
+                    "access_token_expira_em = ?, atualizado_em = ? WHERE usuario_id = ?"
+            ).use { ps ->
+                ps.setString(1, refreshTokenCriptografado)
+                ps.setLong(2, accessTokenExpiraEm)
+                ps.setLong(3, System.currentTimeMillis())
+                ps.setLong(4, usuarioId)
+                ps.executeUpdate()
+            }
+        }
+
+    /** Desconecta o OneDrive do usuário (apaga a conexão e o refresh). */
+    fun removerConexaoMicrosoft(usuarioId: Long) = withConnection { conn ->
+        conn.prepareStatement("DELETE FROM conexoes_microsoft WHERE usuario_id = ?").use { ps ->
+            ps.setLong(1, usuarioId)
+            ps.executeUpdate()
+        }
+    }
+
     /** Escapa os curingas do LIKE (\) para busca literal — ver [listar]. */
     private fun escaparLike(termo: String): String =
         termo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -711,13 +825,15 @@ object Database {
     const val MAX_PREVIA_ERROS = 10
 
     /**
-     * Análise de um CSV para importar — o que a importação
-     * ([importarCsvBytes]) e a prévia ([preverImportacaoCsvBytes])
-     * compartilham: mesmo parser, mesma detecção de delimitador e mesma
-     * validação por linha. A prévia só não insere nada.
+     * Análise de um arquivo para importar — o que a importação e a prévia
+     * compartilham: mesmo parser, mesma detecção de delimitador (CSV) e
+     * mesma validação por linha. A prévia só não insere nada.
+     * [delimitador] é null para .xlsx (não há delimitador) e [formato] é
+     * "csv" ou "xlsx".
      */
     class AnaliseCsv internal constructor(
-        val delimitador: Char,
+        val delimitador: Char?,
+        val formato: String,
         val colunas: List<String>,
         val linhasPrevias: List<List<String>>,
         val totalLinhas: Int,
@@ -725,10 +841,13 @@ object Database {
         val erros: List<ErroImportacaoCsv>
     )
 
-    /** Resposta da prévia (POST /api/importar-csv/preview). */
+    /** Resposta da prévia (POST /api/importar-csv/preview e /api/onedrive/preview). */
     @Serializable
     data class PreviaImportacaoCsv(
-        val delimitador: String,
+        val delimitador: String?,
+        val formato: String = "csv",
+        val nomeArquivo: String = "",
+        val itemId: String = "",
         val colunas: List<String>,
         val linhas: List<List<String>>,
         val totalLinhas: Int,
@@ -766,6 +885,34 @@ object Database {
         if (linhas.isEmpty()) {
             throw CsvImportInvalido(400, "O arquivo CSV está vazio.")
         }
+        return analisarLinhas(linhas, usuarioId, delimitador, "csv")
+    }
+
+    /** Analisa um arquivo .xlsx: lê as linhas com o POI e valida como o CSV. */
+    private fun analisarXlsxBytes(bytes: ByteArray, usuarioId: Long): AnaliseCsv {
+        val linhas = try {
+            XlsxUtils.lerPlanilha(bytes)
+        } catch (e: Exception) {
+            throw CsvImportInvalido(400, "O arquivo Excel não pôde ser lido.")
+        }
+        if (linhas.isEmpty()) {
+            throw CsvImportInvalido(400, "O arquivo Excel está vazio.")
+        }
+        return analisarLinhas(linhas, usuarioId, null, "xlsx")
+    }
+
+    /**
+     * Validação por linha, compartilhada pelo CSV e pelo .xlsx: mapeia o
+     * cabeçalho pelo nome da coluna e valida cada linha com as mesmas
+     * regras do cadastro manual (ver o comentário de [analisarCsvBytes]
+     * sobre o mapeamento, as duplicatas e a validação).
+     */
+    private fun analisarLinhas(
+        linhas: List<List<String>>,
+        usuarioId: Long,
+        delimitador: Char?,
+        formato: String
+    ): AnaliseCsv {
         val cabecalho = linhas[0]
         fun indiceDe(vararg nomes: String): Int? {
             val normalizados = cabecalho.map { it.trim().lowercase() }
@@ -858,6 +1005,7 @@ object Database {
         ).sortedBy { it.second }
         return AnaliseCsv(
             delimitador = delimitador,
+            formato = formato,
             colunas = colunasComIndice.map { it.first },
             linhasPrevias = dados.take(MAX_PREVIA_LINHAS).map { linha ->
                 colunasComIndice.map { (_, idx) -> celula(linha, idx) }
@@ -875,6 +1023,17 @@ object Database {
      */
     fun importarCsvBytes(bytes: ByteArray, usuarioId: Long): ResultadoImportacaoCsv {
         val analise = analisarCsvBytes(bytes, usuarioId)
+        return importarAnalise(analise, usuarioId)
+    }
+
+    /** Importa registros de um .xlsx (ver [analisarXlsxBytes]). */
+    fun importarXlsxBytes(bytes: ByteArray, usuarioId: Long): ResultadoImportacaoCsv {
+        val analise = analisarXlsxBytes(bytes, usuarioId)
+        return importarAnalise(analise, usuarioId)
+    }
+
+    /** Insere as linhas válidas de uma análise numa única transação. */
+    private fun importarAnalise(analise: AnaliseCsv, usuarioId: Long): ResultadoImportacaoCsv {
         val validos = analise.validos
         // Só depois de validar tudo: insere os válidos numa única transação.
         if (validos.isNotEmpty()) {
@@ -923,9 +1082,29 @@ object Database {
      * usuário confirmar a importação.
      */
     fun preverImportacaoCsvBytes(bytes: ByteArray, usuarioId: Long): PreviaImportacaoCsv {
-        val analise = analisarCsvBytes(bytes, usuarioId)
+        return previaDe(analisarCsvBytes(bytes, usuarioId))
+    }
+
+    /** Prévia da importação de um .xlsx (ver [analisarXlsxBytes]). */
+    fun preverImportacaoXlsxBytes(
+        bytes: ByteArray,
+        usuarioId: Long,
+        nomeArquivo: String = "",
+        itemId: String = ""
+    ): PreviaImportacaoCsv {
+        return previaDe(analisarXlsxBytes(bytes, usuarioId), nomeArquivo, itemId)
+    }
+
+    private fun previaDe(
+        analise: AnaliseCsv,
+        nomeArquivo: String = "",
+        itemId: String = ""
+    ): PreviaImportacaoCsv {
         return PreviaImportacaoCsv(
-            delimitador = analise.delimitador.toString(),
+            delimitador = analise.delimitador?.toString(),
+            formato = analise.formato,
+            nomeArquivo = nomeArquivo,
+            itemId = itemId,
             colunas = analise.colunas,
             linhas = analise.linhasPrevias,
             totalLinhas = analise.totalLinhas,

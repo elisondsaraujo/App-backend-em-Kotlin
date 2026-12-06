@@ -1,13 +1,18 @@
 package com.vendaflow
 
 import org.apache.poi.ss.usermodel.BorderStyle
+import org.apache.poi.ss.usermodel.CellType
+import org.apache.poi.ss.usermodel.DateUtil
 import org.apache.poi.ss.usermodel.FillPatternType
 import org.apache.poi.ss.usermodel.HorizontalAlignment
 import org.apache.poi.xssf.usermodel.XSSFCellStyle
 import org.apache.poi.xssf.usermodel.XSSFColor
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 /**
  * Geração do Excel de verdade (.xlsx) para GET /api/exportar-xlsx, com
@@ -124,6 +129,74 @@ object XlsxUtils {
             val saida = ByteArrayOutputStream()
             wb.write(saida)
             return saida.toByteArray()
+        }
+    }
+
+    /**
+     * Lê um .xlsx e devolve as linhas como texto (primeira planilha,
+     * primeira linha = cabeçalho), no mesmo formato que [CsvUtils.parse]
+     * devolve — para a importação do OneDrive reaproveitar o pipeline de
+     * validação do CSV ([Database.importarCsvBytes]).
+     *
+     * - Texto vira texto; número vira o decimal simples ("1234.56") que
+     *   [CsvUtils.parseValor] entende; data vira "dd/MM/yyyy".
+     * - Célula de fórmula usa o valor em cache; célula em branco vira "".
+     * - Linhas totalmente vazias são ignoradas (como no parser de CSV).
+     */
+    fun lerPlanilha(bytes: ByteArray): List<List<String>> {
+        XSSFWorkbook(ByteArrayInputStream(bytes)).use { wb ->
+            val sheet = wb.getSheetAt(0) ?: return emptyList()
+            val formatoData = SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR"))
+            val linhas = mutableListOf<List<String>>()
+            for (linha in sheet) {
+                val celulas = mutableListOf<String>()
+                val ultima = linha.lastCellNum.toInt()
+                for (i in 0 until ultima) {
+                    val celula = linha.getCell(i)
+                    celulas.add(
+                        when {
+                            celula == null -> ""
+                            celula.cellType == CellType.FORMULA -> valorFormula(celula, formatoData)
+                            else -> valorCelula(celula, formatoData)
+                        }
+                    )
+                }
+                // Ignora linhas totalmente vazias.
+                if (celulas.any { it.isNotBlank() }) linhas.add(celulas)
+            }
+            return linhas
+        }
+    }
+
+    private fun valorFormula(celula: org.apache.poi.ss.usermodel.Cell, formatoData: SimpleDateFormat): String {
+        return when (celula.cachedFormulaResultType) {
+            CellType.STRING -> celula.stringCellValue
+            CellType.NUMERIC -> valorNumerico(celula, formatoData)
+            CellType.BOOLEAN -> celula.booleanCellValue.toString()
+            else -> ""
+        }
+    }
+
+    private fun valorCelula(celula: org.apache.poi.ss.usermodel.Cell, formatoData: SimpleDateFormat): String {
+        return when (celula.cellType) {
+            CellType.STRING -> celula.stringCellValue
+            CellType.NUMERIC -> valorNumerico(celula, formatoData)
+            CellType.BOOLEAN -> celula.booleanCellValue.toString()
+            else -> ""
+        }
+    }
+
+    private fun valorNumerico(celula: org.apache.poi.ss.usermodel.Cell, formatoData: SimpleDateFormat): String {
+        return if (DateUtil.isCellDateFormatted(celula)) {
+            formatoData.format(celula.dateCellValue)
+        } else {
+            val valor = celula.numericCellValue
+            // Inteiro sem casa decimal (ex.: o ID) sem ".0".
+            if (valor == kotlin.math.floor(valor) && kotlin.math.abs(valor) < 9e15) {
+                valor.toLong().toString()
+            } else {
+                valor.toString()
+            }
         }
     }
 

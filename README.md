@@ -97,6 +97,8 @@ consultados; o mapa do rate limit expurga janelas expiradas acima de
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Para o login com Google | Credenciais OAuth do Google Cloud |
 | `APPLE_CLIENT_ID` | Para o login com Apple | Service ID do Sign in with Apple |
 | `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | Para o login com Apple | Team ID, Key ID e o conteúdo PEM da chave `.p8` (aceita `\n` escapado) |
+| `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | Para conectar o OneDrive | Credenciais OAuth do app registrado no Azure (ver seção OneDrive) |
+| `MICROSOFT_TOKEN_KEY` | Para conectar o OneDrive | Chave de 32 bytes em base64 que criptografa o refresh token da Microsoft (AES-256-GCM). Gere com `openssl rand -base64 32`. Sem ela, o OneDrive fica desabilitado (501). |
 
 Sem `RESEND_API_KEY`, o envio fica em **modo dev**: o código de
 verificação é gerado e salvo, mas **não é registrado no log** — só um
@@ -149,13 +151,68 @@ RS256 com as chaves públicas da Apple, `iss`, `aud` e `exp`).
    remetente padrão `onboarding@resend.dev` só envia para o e-mail da
    própria conta Resend.
 
+### OneDrive (Microsoft Graph) — importar e exportar arquivos
+
+O app conecta o **OneDrive pessoal** do usuário para exportar os
+registros em `.xlsx` e importar arquivos `.xlsx`/`.csv` direto de lá.
+**Não é login:** a Microsoft é só uma conexão de arquivos, vinculada à
+conta Vendi já logada (não vira método de entrada e não se mistura com
+a vinculação de contas do Google/Apple).
+
+Como funciona: no menu, "Conectar OneDrive" abre a tela da Microsoft;
+depois de autorizar, o app guarda só o **refresh token criptografado**
+(AES-256-GCM, chave em `MICROSOFT_TOKEN_KEY`) — o access token fica só
+em memória durante a requisição. O refresh token rotaciona a cada uso
+e expira após 90 dias sem uso; quando expira, o app responde pedindo
+reconexão (nunca 500 genérico). "Exportar para o OneDrive" gera o
+`.xlsx` e envia para a pasta `/Vendi/` com o nome
+`registros-AAAA-MM-DD.xlsx` (sobrescreve se já existir). "Importar do
+OneDrive" abre um seletor com as pastas e os arquivos `.xlsx`/`.csv`
+do OneDrive (com busca), mostra a mesma prévia da importação de CSV e
+só importa depois de confirmar — com as mesmas regras e os mesmos
+limites (2 MB / 5000 linhas → 413; e-mail já cadastrado é erro de
+linha). Sem as 3 variáveis, as rotas respondem 501 e o menu mostra
+"OneDrive (em breve)".
+
+Limites: com conta pessoal, a API do Graph **não permite editar a
+planilha célula a célula** no Excel online — só subir/baixar o arquivo
+inteiro. Não há sincronização automática nem acesso a arquivos de
+outros usuários.
+
+#### Como criar as credenciais da Microsoft (Azure, grátis)
+
+1. Crie uma conta gratuita no [Azure](https://portal.azure.com) (pede
+   cartão só para verificação de identidade; não há cobrança pelo uso
+   do app).
+2. Em [entra.microsoft.com](https://entra.microsoft.com) (Microsoft
+   Entra), vá em **App registrations > New registration**: nome `Vendi`,
+   tipo de conta **Personal Microsoft accounts only** (só contas
+   pessoais), e em **Redirect URI (Web)** adicione exatamente:
+   `https://app-backend-em-kotlin-production.up.railway.app/api/auth/microsoft/callback`
+   (para testar localmente, adicione também
+   `http://localhost:8080/api/auth/microsoft/callback` e ajuste
+   `APP_BASE_URL`).
+3. Na página do app, em **API permissions > Add a permission >
+   Microsoft Graph > Delegated permissions**, marque `Files.ReadWrite`,
+   `User.Read` e `offline_access` (o `offline_access` é o que traz o
+   refresh token) e confirme.
+4. Em **Certificates & secrets > New client secret**, crie um segredo
+   (anote o **Value**, que só aparece uma vez). **Atenção: o segredo
+   expira em no máximo 24 meses** — quando expirar, crie outro e
+   atualize a variável; o app responde 501 até lá.
+5. Gere a chave de criptografia do refresh token: `openssl rand -base64 32`.
+6. No Railway, defina `MICROSOFT_CLIENT_ID` (Application (client) ID),
+   `MICROSOFT_CLIENT_SECRET` (o Value do segredo) e `MICROSOFT_TOKEN_KEY`
+   (a chave do passo 5). **Nunca compartilhe essas três variáveis nem o
+   segredo do cliente.**
+
 ## Endpoints
 
 | Método | Rota | Descrição |
 | --- | --- | --- |
 | GET | `/health` | Healthcheck |
 | GET | `/` | Frontend (index.html) |
-| GET | `/api/auth/config` | Diz se Google, Apple e e-mail estão configurados |
+| GET | `/api/auth/config` | Diz se Google, Apple, e-mail e OneDrive (Microsoft) estão configurados |
 | POST | `/api/auth/registrar` | Cria conta com e-mail + senha e envia o código (201). Se o envio do código falhar, responde 502 — a conta fica salva e uma nova tentativa reenvia o código. Se o e-mail já está cadastrado e verificado, responde 409 nomeando o método original quando a conta é Google ou Apple |
 | POST | `/api/auth/verificar` | Confirma o código de 6 dígitos e devolve a sessão |
 | POST | `/api/auth/login` | Entra com e-mail + senha (403 se o e-mail não foi confirmado; se o reenvio do código falhar, o 403 avisa). Conta só-OAuth (sem senha) responde 401 genérico |
@@ -176,6 +233,14 @@ RS256 com as chaves públicas da Apple, `iss`, `aud` e `exp`).
 | GET | `/api/exportar-xlsx` | Exporta todos os registros em Excel (.xlsx) de verdade (exige login) |
 | POST | `/api/importar-csv/preview` | Prévia da importação: analisa o arquivo sem importar nada (exige login) |
 | POST | `/api/importar-csv` | Importa registros de um CSV (multipart, campo `arquivo`; exige login) |
+| GET | `/api/auth/microsoft` | Inicia a conexão com o OneDrive: devolve `{ "url": ... }` para abrir a tela da Microsoft (exige login; 501 sem credenciais) |
+| GET | `/api/auth/microsoft/callback` | Callback da Microsoft (usa o `state` anti-CSRF; salva a conexão e volta com `#microsoft=conectado` ou `#microsoft=erro`) |
+| GET | `/api/microsoft/status` | Diz se o OneDrive está conectado e com qual e-mail (`{ "conectado": bool, "emailMicrosoft": ... }`; exige login) |
+| POST | `/api/microsoft/desconectar` | Remove a conexão com o OneDrive (exige login) |
+| POST | `/api/exportar-onedrive` | Gera o `.xlsx` e envia para `/Vendi/registros-AAAA-MM-DD.xlsx` no OneDrive; responde `{ "nome": ..., "webUrl": ..., "tamanho": N }` (exige login e conexão; 401 sem conexão, 502 se o Graph falhar) |
+| GET | `/api/onedrive/arquivos?pasta=&q=` | Lista pastas e arquivos `.xlsx`/`.csv` do OneDrive (raiz ou pasta `pasta`; busca por nome com `q`; exige login e conexão) |
+| POST | `/api/onedrive/preview` | Prévia da importação de um arquivo do OneDrive (`{ "itemId": ..., "nome": ... }`; baixa e analisa sem importar; exige login e conexão) |
+| POST | `/api/importar-onedrive` | Importa os registros de um arquivo do OneDrive (`{ "itemId": ..., "nome": ... }`; exige login e conexão) |
 
 Toda rota `/api/*` (exceto `/health` e `/api/auth/*`) exige o header
 `Authorization: Bearer <token>` e responde 401 sem sessão válida. O
@@ -240,6 +305,10 @@ sem precisar converter antes.
   "motivo": "..." }] }` (no máximo os primeiros 50 erros; o total de
   ignorados vai em `ignorados`). No menu, o item "Importar CSV" fica ao
   lado de "Exportar CSV" e mostra o resumo e os erros na tela.
+
+O mesmo pipeline vale para importar do OneDrive (`.xlsx` ou `.csv`
+direto do OneDrive conectado, com a mesma prévia e os mesmos limites) —
+ver a seção OneDrive e as rotas `/api/onedrive/*`.
 
 #### Pré-visualização (POST /api/importar-csv/preview)
 
