@@ -173,6 +173,8 @@ RS256 com as chaves públicas da Apple, `iss`, `aud` e `exp`).
 | PUT | `/api/registros/{id}` | Atualiza um registro (exige login; só os próprios) |
 | DELETE | `/api/registros/{id}` | Exclui um registro (exige login; só os próprios) |
 | GET | `/api/exportar-csv` | Exporta todos os registros em CSV (exige login) |
+| GET | `/api/exportar-xlsx` | Exporta todos os registros em Excel (.xlsx) de verdade (exige login) |
+| POST | `/api/importar-csv/preview` | Prévia da importação: analisa o arquivo sem importar nada (exige login) |
 | POST | `/api/importar-csv` | Importa registros de um CSV (multipart, campo `arquivo`; exige login) |
 
 Toda rota `/api/*` (exceto `/health` e `/api/auth/*`) exige o header
@@ -213,10 +215,12 @@ trazendo todos os registros.
 ### Importação de CSV (POST /api/importar-csv)
 
 O formato é o mesmo da exportação — e o mesmo que o Excel abre e salva:
-separador `;`, células entre aspas duplas, BOM UTF-8, valores em pt-BR
-(`1.234,56`) e datas `dd/MM/yyyy`. Não há suporte a `.xlsx` (nem
-dependência nova): o CSV é o formato de planilha do app, e o Excel abre
-e salva CSV nesse mesmo formato.
+células entre aspas duplas, BOM UTF-8, valores em pt-BR (`1.234,56`) e
+datas `dd/MM/yyyy`. O delimitador é detectado automaticamente (`,`, `;`,
+tab ou `|` — contando ocorrências fora de aspas nas primeiras linhas;
+em empate ou sem delimitador claro, vale `;`, o formato da exportação).
+Arquivos exportados por outros programas (vírgula, tab, pipe) importam
+sem precisar converter antes.
 
 - O arquivo vai em `multipart/form-data`, campo `arquivo`, com no máximo
   2 MB e 5000 linhas de dados (acima disso, 413). Arquivo vazio ou sem
@@ -236,6 +240,26 @@ e salva CSV nesse mesmo formato.
   "motivo": "..." }] }` (no máximo os primeiros 50 erros; o total de
   ignorados vai em `ignorados`). No menu, o item "Importar CSV" fica ao
   lado de "Exportar CSV" e mostra o resumo e os erros na tela.
+
+#### Pré-visualização (POST /api/importar-csv/preview)
+
+Antes de importar, o app mostra a tabela formatada com o que vai
+entrar: o delimitador detectado, as colunas reconhecidas e as primeiras
+10 linhas, com o resumo de válidas e inválidas e os primeiros 10 erros.
+A prévia usa o mesmo parser e a mesma validação da importação, mas não
+importa nada — nada é salvo até o usuário tocar em "Confirmar
+importação" (e "Cancelar" fecha sem importar). Resposta:
+`{ "delimitador": ";", "colunas": [...], "linhas": [[...]],
+"totalLinhas": N, "validas": N, "invalidas": N, "erros": [...] }`.
+
+### Exportação para Excel (GET /api/exportar-xlsx)
+
+Além do CSV, o app exporta um `.xlsx` de verdade (Apache POI), com as
+mesmas colunas da exportação CSV: cabeçalho em negrito com fundo índigo
+(#4f46e5), Valor como número (formato `#,##0.00`, exibido como
+`1.234,56` em pt-BR), Data como data (`dd/MM/yyyy`), linhas zebradas e
+a linha do cabeçalho congelada. No menu, o item "Exportar Excel" fica
+ao lado de "Exportar CSV".
 
 ### Modo claro / escuro
 

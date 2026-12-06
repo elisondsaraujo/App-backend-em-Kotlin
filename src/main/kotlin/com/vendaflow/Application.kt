@@ -106,6 +106,42 @@ private suspend fun ApplicationCall.exigirAuth(): Long? {
 }
 
 /**
+ * Lê o arquivo de importação do multipart (campo `arquivo`), com o limite
+ * de 2 MB. Devolve null quando não há arquivo válido — nesse caso a
+ * resposta de erro já foi enviada. Usado pela importação e pela prévia,
+ * para não duplicar a leitura do multipart.
+ */
+private suspend fun ApplicationCall.receberArquivoImportacao(): ByteArray? {
+    val arquivo = try {
+        val multipart = receiveMultipart()
+        var bytes: ByteArray? = null
+        multipart.forEachPart { parte ->
+            try {
+                if (parte is PartData.FileItem && parte.name == "arquivo") {
+                    bytes = parte.provider().toByteArray()
+                }
+            } finally {
+                parte.release()
+            }
+        }
+        bytes
+    } catch (e: Exception) {
+        application.environment.log.warn("Importação CSV: multipart inválido", e)
+        respond(HttpStatusCode.BadRequest, ErroResposta("Envie um arquivo CSV no campo \"arquivo\"."))
+        return null
+    }
+    if (arquivo == null || arquivo.isEmpty()) {
+        respond(HttpStatusCode.BadRequest, ErroResposta("Selecione um arquivo CSV para importar."))
+        return null
+    }
+    if (arquivo.size > 2 * 1024 * 1024) {
+        respond(HttpStatusCode.PayloadTooLarge, ErroResposta("O arquivo é muito grande (máximo 2 MB)."))
+        return null
+    }
+    return arquivo
+}
+
+/**
  * IP do cliente para o rate limit, atrás do Railway.
  *
  * O Railway (como qualquer proxy) acrescenta o IP real do cliente ao
@@ -768,41 +804,56 @@ fun Application.configureApp() {
             }
 
             /**
-             * Importa registros de um CSV no formato exato da exportação
-             * (mesmo que o Excel abre e salva). Recebe o arquivo via
+             * Exporta os registros do usuário para Excel (.xlsx) de verdade,
+             * com as mesmas colunas da exportação CSV — ver
+             * [Database.exportarXlsxBytes] e [XlsxUtils.gerarPlanilha].
+             */
+            get("/exportar-xlsx") {
+                val usuarioId = call.exigirAuth() ?: return@get
+                val bytes = Database.exportarXlsxBytes(usuarioId)
+                val filename = "clientes-vendas-${LocalDate.now()}.xlsx"
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, filename).toString()
+                )
+                call.respondBytes(
+                    bytes,
+                    ContentType("application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                )
+            }
+
+            /**
+             * Prévia da importação: analisa o arquivo como a importação
+             * faria (mesmo parser, mesma detecção de delimitador, mesma
+             * validação), mas NÃO importa nada. Devolve o delimitador
+             * detectado, as colunas, as primeiras linhas e as contagens —
+             * o frontend mostra essa tabela antes de o usuário confirmar.
+             * Mesmos limites da importação: 2 MB e 5000 linhas de dados.
+             */
+            post("/importar-csv/preview") {
+                val usuarioId = call.exigirAuth() ?: return@post
+                val arquivo = call.receberArquivoImportacao() ?: return@post
+                try {
+                    val previa = Database.preverImportacaoCsvBytes(arquivo, usuarioId)
+                    call.respond(previa)
+                } catch (e: Database.CsvImportInvalido) {
+                    val status = if (e.httpStatus == 413) HttpStatusCode.PayloadTooLarge else HttpStatusCode.BadRequest
+                    call.respond(status, ErroResposta(e.message ?: "Arquivo CSV inválido."))
+                }
+            }
+
+            /**
+             * Importa registros de um CSV. Recebe o arquivo via
              * multipart/form-data, campo `arquivo`. Limites de segurança:
-             * 2 MB e 5000 linhas de dados. As linhas válidas são importadas
-             * e as inválidas são reportadas com o número da linha e o
-             * motivo — ver [Database.importarCsvBytes].
+             * 2 MB e 5000 linhas de dados. O delimitador é detectado
+             * automaticamente (`,`, `;`, tab ou `|`); o formato da
+             * exportação (`;`) continua funcionando como antes. As linhas
+             * válidas são importadas e as inválidas são reportadas com o
+             * número da linha e o motivo — ver [Database.importarCsvBytes].
              */
             post("/importar-csv") {
                 val usuarioId = call.exigirAuth() ?: return@post
-                val arquivo = try {
-                    val multipart = call.receiveMultipart()
-                    var bytes: ByteArray? = null
-                    multipart.forEachPart { parte ->
-                        try {
-                            if (parte is PartData.FileItem && parte.name == "arquivo") {
-                                bytes = parte.provider().toByteArray()
-                            }
-                        } finally {
-                            parte.release()
-                        }
-                    }
-                    bytes
-                } catch (e: Exception) {
-                    call.application.environment.log.warn("Importação CSV: multipart inválido", e)
-                    call.respond(HttpStatusCode.BadRequest, ErroResposta("Envie um arquivo CSV no campo \"arquivo\"."))
-                    return@post
-                }
-                if (arquivo == null || arquivo.isEmpty()) {
-                    call.respond(HttpStatusCode.BadRequest, ErroResposta("Selecione um arquivo CSV para importar."))
-                    return@post
-                }
-                if (arquivo.size > 2 * 1024 * 1024) {
-                    call.respond(HttpStatusCode.PayloadTooLarge, ErroResposta("O arquivo é muito grande (máximo 2 MB)."))
-                    return@post
-                }
+                val arquivo = call.receberArquivoImportacao() ?: return@post
                 try {
                     val resultado = Database.importarCsvBytes(arquivo, usuarioId)
                     call.respond(resultado)
