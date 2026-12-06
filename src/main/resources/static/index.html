@@ -71,7 +71,7 @@
       --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
       --glass-btn: rgba(255, 255, 255, 0.45);
       --glass-btn-border: rgba(255, 255, 255, 0.6);
-      --glass-active: rgba(15, 23, 42, 0.10);
+      --glass-active: rgba(15, 23, 42, 0.18);
       --glass-inner: rgba(255, 255, 255, 0.35);
     }
 
@@ -93,7 +93,7 @@
       --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.10);
       --glass-btn: rgba(255, 255, 255, 0.10);
       --glass-btn-border: rgba(255, 255, 255, 0.20);
-      --glass-active: rgba(255, 255, 255, 0.16);
+      --glass-active: rgba(255, 255, 255, 0.28);
       --glass-inner: rgba(255, 255, 255, 0.06);
       --text-primary: #f1f5f9;
       --text-secondary: #cbd5e1;
@@ -136,13 +136,13 @@
     /* Regras com cores fixas no claro que precisam de variante escura. */
     /* HIG Materials: a tab bar usa Liquid Glass também no escuro
        (fundo translúcido + blur), com o mesmo tratamento do claro —
-       vidro bem visível (0,50; menu 0,60, com texto), opacidade
-       escolhida pelo usuário (ele citou 50% ou 30% — 30% fica como
-       alternativa se 50% ainda parecer pouco). */
-    [data-theme="escuro"] .tabbar { border-color: var(--border); background: rgba(30, 41, 59, 0.50); }
+       vidro bem transparente (0,30; menu 0,60, com texto) — 30% é o
+       nível da foto de referência do usuário (ondas aparecendo
+       através do vidro): ele pediu literalmente esse efeito. */
+    [data-theme="escuro"] .tabbar { border-color: var(--border); background: rgba(30, 41, 59, 0.30); }
     [data-theme="escuro"] .nav-btn { color: var(--text-primary); }
     [data-theme="escuro"] .nav-btn:hover { background-color: var(--bg-hover); }
-    [data-theme="escuro"] .fab-menu { border-color: var(--border); color: var(--text-primary); background: rgba(30, 41, 59, 0.50); }
+    [data-theme="escuro"] .fab-menu { border-color: var(--border); color: var(--text-primary); background: rgba(30, 41, 59, 0.30); }
     [data-theme="escuro"] .two-line-menu { border-color: var(--border); background: rgba(30, 41, 59, 0.60); }
     [data-theme="escuro"] .menu-item:hover { background: var(--bg-hover); }
     [data-theme="escuro"] .menu-backdrop { background: rgba(0, 0, 0, 0.6); }
@@ -196,13 +196,13 @@
     /* Floating bottom navigation bar estilo Instagram (foto 1):
        pill larga, flutuante, ícones pretos, sem rótulo visível. O item
        ativo ganha uma pill cinza-clara atrás do ícone. HIG Materials:
-       a tab bar é Liquid Glass — fundo BEM translúcido (0,50, valor
-       escolhido pelo usuário) + blur 26px + saturação 2.0 flutuando
-       sobre o conteúdo, para o vidro aparecer de verdade (a primeira
-       linha sólida é o fallback para navegadores sem
-       backdrop-filter). Borda e sombra um pouco mais marcadas
-       compensam a transparência e mantêm a barra legível sobre
-       qualquer conteúdo. */
+       a tab bar é Liquid Glass — fundo BEM translúcido (0,30, nível
+       da foto de referência do usuário: o conteúdo por trás aparece
+       desfocado através do vidro) + blur 26px + saturação 2.0
+       flutuando sobre o conteúdo (a primeira linha sólida é o
+       fallback para navegadores sem backdrop-filter). Borda e sombra
+       um pouco mais marcadas compensam a transparência e mantêm a
+       barra legível sobre qualquer conteúdo. */
     .tabbar {
       position: fixed;
       left: 50%;
@@ -217,7 +217,7 @@
       min-height: 76px;
       padding: 10px 18px;
       background: var(--bg-card);
-      background: rgba(255, 255, 255, 0.50);
+      background: rgba(255, 255, 255, 0.30);
       -webkit-backdrop-filter: blur(26px) saturate(2.0);
       backdrop-filter: blur(26px) saturate(2.0);
       border: 1px solid #dcdcdc;
@@ -264,7 +264,7 @@
       height: 60px;
       border-radius: 50%;
       background: var(--bg-card);
-      background: rgba(255, 255, 255, 0.50);
+      background: rgba(255, 255, 255, 0.30);
       -webkit-backdrop-filter: blur(26px) saturate(2.0);
       backdrop-filter: blur(26px) saturate(2.0);
       border: 1px solid #d5d8de;
