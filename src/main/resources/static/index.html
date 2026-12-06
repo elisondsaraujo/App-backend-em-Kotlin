@@ -26,11 +26,10 @@
       --bg-dark-hover: #1e293b;
       --text-primary: #0f172a;
       --text-secondary: #475569;
-      /* HIG: texto pequeno precisa de 4,5:1 (WCAG AA). O muted antigo
-         #94a3b8 tinha 2,56:1 sobre branco. Com o vidro em toda a página,
-         o pior caso é o card sobre o blob índigo (4,13:1 com #5b6b80);
-         #525f73 tem 4,92:1 nesse pior caso e 5,44:1+ nos demais. */
-      --text-muted: #525f73;
+      /* HIG: texto pequeno precisa de 4,5:1 (WCAG AA). Com a foto de
+         fundo, o pior caso é o card de vidro sobre o lago (#b9c9c4):
+         #525f73 tinha só 3,77:1 ali; #3f4c60 tem 5,06:1 no pior caso. */
+      --text-muted: #3f4c60;
       --border: #e2e8f0;
       --primary: #4f46e5;
       /* Cor de destaque para TEXTO interativo (links). No escuro o índigo
@@ -73,6 +72,16 @@
       --glass-btn-border: rgba(255, 255, 255, 0.6);
       --glass-active: rgba(15, 23, 42, 0.18);
       --glass-inner: rgba(255, 255, 255, 0.35);
+      /* Foto de fundo (Unsplash, Lago di Braies): a MESMA foto no dashboard
+         e no login. URLs remotas — nada baixado para o repo. Se a foto
+         falhar, o gradiente com blobs (body) continua por baixo. */
+      --foto-fundo: url("https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1600&q=80");
+      /* Foto do card de detalhes: o mesmo lago, outro ângulo (Unsplash). */
+      --foto-detalhe: url("https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=1200&q=80");
+      /* Verde-limão da base dos KPIs (foto 1). */
+      --lima: #a3e635;
+      --lima-escuro: #84cc16;
+      --lima-texto: #1a2e05;
     }
 
     /* ============ Modo escuro ============
@@ -97,9 +106,10 @@
       --glass-inner: rgba(255, 255, 255, 0.06);
       --text-primary: #f1f5f9;
       --text-secondary: #cbd5e1;
-      /* Muted escuro mantido: #94a3b8 tem 5,71:1 sobre o card #1e293b e
-         6,96:1 sobre o fundo #0f172a — já passa em 4,5:1. */
-      --text-muted: #94a3b8;
+      /* Muted escuro: com a foto + overlay, o pior caso é o card sobre
+         o céu (#2d3b4e) — #94a3b8 tinha 4,43:1 (abaixo de 4,5:1);
+         #9db0c4 tem 5,11:1 no pior caso. */
+      --text-muted: #9db0c4;
       --border: #334155;
       /* HIG: branco sobre #6366f1 tinha 4,47:1 (abaixo de 4,5:1);
          #5b5ee9 tem 4,97:1. */
@@ -139,7 +149,7 @@
        vidro bem transparente (0,30; menu 0,60, com texto) — 30% é o
        nível da foto de referência do usuário (ondas aparecendo
        através do vidro): ele pediu literalmente esse efeito. */
-    [data-theme="escuro"] .tabbar { border-color: var(--border); background: rgba(30, 41, 59, 0.30); }
+    [data-theme="escuro"] .tabbar { border-color: rgba(255, 255, 255, 0.28); background: rgba(6, 35, 43, 0.60); }
     [data-theme="escuro"] .nav-btn { color: var(--text-primary); }
     [data-theme="escuro"] .nav-btn:hover { background-color: var(--bg-hover); }
     [data-theme="escuro"] .fab-menu { border-color: var(--border); color: var(--text-primary); background: rgba(30, 41, 59, 0.30); }
@@ -151,13 +161,7 @@
     [data-theme="escuro"] .icon-btn.delete:hover { border-color: #7f1d1d; }
     [data-theme="escuro"] .toast { background: rgba(51, 65, 85, 0.75); border: 1px solid rgba(255, 255, 255, 0.18); color: #f1f5f9; }
     [data-theme="escuro"] .theme-switch { background: #475569; }
-    [data-theme="escuro"] .kpi-card { box-shadow: var(--glass-inset), 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
     [data-theme="escuro"] .chart-card { box-shadow: var(--glass-inset), 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
-    /* Onda do card KPI: azul mais escuro no modo escuro. */
-    [data-theme="escuro"] .kpi-card::after {
-      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 72'%3E%3Cpath d='M0 46 Q 35 14 75 40 T 150 34 L 150 72 L 0 72 Z' fill='%231e40af'/%3E%3C/svg%3E") no-repeat center / cover;
-      opacity: 0.45;
-    }
     /* Textos do donut (gerados em JS com cores fixas no claro). */
     .donut-total { fill: #0f172a; }
     .donut-label { fill: #64748b; }
@@ -193,6 +197,34 @@
       min-height: 100vh;
     }
 
+    /* Foto de fundo em toda a página (pedido do usuário): Lago di Braies
+       (Unsplash) em tela cheia e fixa, no dashboard E no login. O
+       gradiente com blobs acima fica POR BAIXO da foto como fallback:
+       se a foto não carregar, a página continua bonita. O ::before é
+       fixed (fora do flex do body) e fica atrás do conteúdo (z-index -1,
+       acima do fundo do canvas). */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: var(--foto-fundo) center / cover no-repeat;
+    }
+    /* Véu sobre a foto: no claro, só uniformiza o brilho; no escuro,
+       escurece a foto para manter a leitura. Sem scrim pesado — o vidro
+       fosco dos cards já faz o trabalho de legibilidade. */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02));
+    }
+    [data-theme="escuro"] body::after {
+      background: rgba(2, 6, 23, 0.55);
+    }
+
     /* Floating bottom navigation bar estilo Instagram (foto 1):
        pill larga, flutuante, ícones pretos, sem rótulo visível. O item
        ativo ganha uma pill cinza-clara atrás do ícone. HIG Materials:
@@ -203,6 +235,8 @@
        fallback para navegadores sem backdrop-filter). Borda e sombra
        um pouco mais marcadas compensam a transparência e mantêm a
        barra legível sobre qualquer conteúdo. */
+    /* Tab bar em vidro verde-azulado escuro (foto 1): a pill é escura
+       nos dois modos, com ícones brancos — como a barra da foto. */
     .tabbar {
       position: fixed;
       left: 50%;
@@ -216,14 +250,14 @@
       width: min(620px, calc(100vw - 32px));
       min-height: 76px;
       padding: 10px 18px;
-      background: var(--bg-card);
-      background: rgba(255, 255, 255, 0.30);
+      background: #0a3d47;
+      background: rgba(8, 47, 58, 0.60);
       -webkit-backdrop-filter: blur(26px) saturate(2.0);
       backdrop-filter: blur(26px) saturate(2.0);
-      border: 1px solid #dcdcdc;
+      border: 1px solid rgba(255, 255, 255, 0.28);
       border-radius: 999px;
       /* Brilho na borda superior (foto 1): o vidro ganha aresta de luz. */
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 12px 32px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.12);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 12px 32px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.12);
     }
 
     /* Ícones somente: o rótulo fica só em aria-label/title (acessibilidade). */
@@ -233,7 +267,7 @@
       min-height: 56px;
       background: transparent;
       border: none;
-      color: #000000;
+      color: #ffffff;
       padding: 8px 10px;
       border-radius: 999px;
       display: flex;
@@ -246,9 +280,9 @@
     .nav-btn .icon-filled { display: none; }
     /* Item ativo em pill de vidro (foto 1): pill mais clara atrás do
        ícone, não cinza sólido. */
-    .nav-btn:hover { background-color: var(--glass-active); }
+    .nav-btn:hover { background-color: rgba(255, 255, 255, 0.12); }
     .nav-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-    .nav-btn.active { background-color: var(--glass-active); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+    .nav-btn.active { background-color: rgba(255, 255, 255, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
     .nav-btn.active .icon-outline { display: none; }
     .nav-btn.active .icon-filled { display: block; }
 
@@ -360,23 +394,87 @@
       min-width: 0;
     }
 
-    /* Header em vidro escuro com leve tingimento índigo (foto 1): o
-       gradiente índigo sólido vira vidro — o título continua branco. */
+    /* Topo como a foto 1: pill preta "Vendi" + círculo com hambúrguer
+       de duas linhas + pill alongada de vidro escuro com as ações
+       rápidas (tema sol/lua, exportar CSV/Excel, importar CSV). */
     .topbar {
       background: rgba(30, 27, 75, 0.70);
       -webkit-backdrop-filter: blur(26px) saturate(2.0);
       backdrop-filter: blur(26px) saturate(2.0);
       border-bottom: 1px solid rgba(255, 255, 255, 0.16);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-      padding: 16px 28px;
+      padding: 14px 28px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 16px;
+      flex-wrap: wrap;
+      gap: 12px;
       position: sticky;
       top: 0;
       z-index: 40;
     }
+
+    /* Pill preta "Vendi" (foto 1): só o texto, sem monograma. */
+    .brand-pill {
+      background: #000000;
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      padding: 10px 24px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Círculo do topo com hambúrguer de duas linhas (foto 1): abre o
+       mesmo Two-Line Menu do fab-menu. */
+    .topbar-menu-btn {
+      width: 48px; height: 48px; min-width: 48px; border-radius: 50%;
+      background: rgba(226, 232, 240, 0.85);
+      -webkit-backdrop-filter: blur(16px) saturate(1.8);
+      backdrop-filter: blur(16px) saturate(1.8);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      color: #0f172a;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 4px 12px rgba(15, 23, 42, 0.18);
+    }
+    .topbar-menu-btn svg { width: 24px; height: 24px; }
+    .topbar-menu-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    /* Pill alongada de vidro escuro com as ações rápidas (foto 1):
+       sol/lua (tema), exportar CSV, exportar Excel, importar CSV. */
+    .quickbar {
+      display: flex; align-items: center; gap: 4px;
+      margin-left: auto;
+      padding: 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.55);
+      -webkit-backdrop-filter: blur(26px) saturate(2.0);
+      backdrop-filter: blur(26px) saturate(2.0);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 24px rgba(15, 23, 42, 0.25);
+    }
+    .quickbar .qb-theme {
+      display: flex; gap: 2px; padding: 3px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .qb-btn {
+      width: 44px; height: 44px; min-width: 44px; border-radius: 50%;
+      border: none; background: transparent; color: rgba(255, 255, 255, 0.75);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    .qb-btn svg { width: 22px; height: 22px; }
+    .qb-btn:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+    .qb-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+    .qb-theme .qb-btn { width: 40px; height: 40px; min-width: 40px; }
+    /* Sol/lua: o ativo ganha o círculo claro (foto 1). */
+    .qb-theme .qb-btn.active {
+      background: rgba(255, 255, 255, 0.92); color: #0f172a;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+    .qb-sep { width: 1px; height: 28px; background: rgba(255, 255, 255, 0.18); margin: 0 4px; flex-shrink: 0; }
 
     .topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .brand-text h1 { font-size: 17px; font-weight: 700; line-height: 1.2; color: #fff; }
@@ -465,46 +563,100 @@
       box-shadow: var(--glass-inset), var(--shadow);
     }
 
-    /* Card KPI: ícone em quadrado com gradiente azul à esquerda, texto
-       à direita, e uma onda azul bem sutil no canto inferior direito. */
+    /* Card KPI como a foto 1: topo escuro com o valor grande em branco
+       e a sparkline verde; base verde-limão com o número secundário e
+       a pill com o rótulo. Sem ícone, sem onda azul. */
     .kpi-card {
-      padding: 20px;
-      display: flex; flex-direction: row; align-items: center; gap: 16px;
+      padding: 0;
+      display: flex; flex-direction: column; align-items: stretch;
       position: relative; overflow: hidden;
       border-radius: 24px;
       box-shadow: var(--glass-inset), 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05);
     }
-    .kpi-card::after {
-      content: "";
-      position: absolute; right: -28px; bottom: -16px;
-      width: 150px; height: 72px;
-      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 72'%3E%3Cpath d='M0 46 Q 35 14 75 40 T 150 34 L 150 72 L 0 72 Z' fill='%23dbeafe'/%3E%3C/svg%3E") no-repeat center / cover;
-      opacity: 0.65;
-      pointer-events: none;
+    .kpi-dark {
+      background: linear-gradient(180deg, #111827 0%, #0b0f0d 100%);
+      padding: 20px 20px 14px;
+      color: #ffffff;
     }
-    /* Ícone do KPI em vidro (fotos 1 e 6): sem bloco índigo sólido — o
-       índigo fica só na tinta do ícone, sobre o vidro fosco. */
-    .kpi-icon {
-      width: 56px; height: 56px; border-radius: 16px;
-      background: var(--glass-btn);
-      -webkit-backdrop-filter: blur(12px) saturate(1.8);
-      backdrop-filter: blur(12px) saturate(1.8);
-      border: 1px solid var(--glass-btn-border);
-      display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0;
-      box-shadow: var(--glass-inset), 0 4px 12px rgba(15, 23, 42, 0.10);
-      position: relative; z-index: 1;
+    .kpi-dark .kpi-value { font-size: clamp(24px, 2.6vw, 30px); font-weight: 800; color: #ffffff; overflow-wrap: anywhere; }
+    .kpi-spark { margin-top: 10px; height: 36px; }
+    .kpi-spark svg { display: block; width: 100%; height: 36px; }
+    .kpi-dark .kpi-title { font-size: 13px; color: rgba(255, 255, 255, 0.65); font-weight: 500; margin-top: 8px; }
+    .kpi-lime {
+      background: linear-gradient(180deg, #b8ec2e 0%, #9edd1a 100%);
+      padding: 12px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      color: var(--lima-texto);
     }
-    .kpi-icon svg { width: 28px; height: 28px; color: var(--primary-text); }
-    .kpi-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; z-index: 1; }
-    .kpi-title { font-size: 14px; color: var(--text-secondary); font-weight: 500; }
-    .kpi-value { font-size: clamp(20px, 2.4vw, 26px); font-weight: 800; overflow-wrap: anywhere; }
-    /* Barrinha vertical azul na frente do subtítulo, como na foto. */
-    .kpi-sub { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
-    .kpi-sub::before { content: ""; width: 3px; height: 14px; border-radius: 2px; background: #3b82f6; flex-shrink: 0; }
+    .kpi-lime-num { font-size: 22px; font-weight: 800; color: var(--lima-texto); overflow-wrap: anywhere; }
+    .kpi-lime-pill {
+      font-size: 12px; font-weight: 700; color: var(--lima-texto);
+      background: rgba(26, 46, 5, 0.14);
+      padding: 5px 12px; border-radius: 999px; white-space: nowrap;
+    }
 
     .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
     .chart-card { padding: 20px; border-radius: 24px; box-shadow: var(--glass-inset), 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05); }
+
+    /* Linha do meio (foto 1): card de detalhes com foto + donut, lado a
+       lado; o volume financeiro fica abaixo, em vidro escuro. */
+    .destaque-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .detalhe-card { padding: 0; overflow: hidden; border-radius: 24px; display: flex; flex-direction: column; }
+    .detalhe-foto {
+      height: 180px; min-height: 180px;
+      background: var(--foto-detalhe) center / cover no-repeat;
+      position: relative;
+    }
+    .detalhe-chips { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .detalhe-chip {
+      font-size: 12px; font-weight: 600; color: #0f172a;
+      background: rgba(255, 255, 255, 0.65);
+      -webkit-backdrop-filter: blur(12px) saturate(1.8);
+      backdrop-filter: blur(12px) saturate(1.8);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      padding: 6px 12px; border-radius: 999px;
+    }
+    .detalhe-body { padding: 20px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+    .detalhe-titulo { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .detalhe-nome { font-size: 20px; font-weight: 800; overflow-wrap: anywhere; }
+    .detalhe-linha { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--text-secondary); }
+    .detalhe-linha strong { color: var(--text-primary); text-align: right; overflow-wrap: anywhere; }
+    .detalhe-vazio { font-size: 15px; font-weight: 600; }
+    .detalhe-sub { font-size: 13px; color: var(--text-muted); }
+    .detalhe-body .btn { align-self: flex-start; margin-top: 6px; }
+
+    /* Donut como a foto 1: anel grosso e rótulos FORA do anel (nome + %),
+       posicionados pelo JS ao redor do círculo. */
+    .donut-wrap { position: relative; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 1; }
+    .donut-wrap svg { display: block; width: 100%; height: auto; }
+    .donut-label-out {
+      position: absolute; transform: translate(-50%, -50%);
+      text-align: center; font-size: 12px; line-height: 1.25;
+      color: var(--text-primary); pointer-events: none; max-width: 96px;
+    }
+    .donut-label-out strong { display: block; font-size: 13px; }
+
+    /* Volume Financeiro em vidro escuro (foto 1): card escuro com
+       textos claros — nos dois modos. */
+    .dark-glass {
+      background: rgba(15, 23, 42, 0.72);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    .dark-glass .card-title { color: #f1f5f9; }
+    .dark-glass .card-subtitle { color: #cbd5e1; }
+    .dark-glass .card-icon { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.2); }
+    .dark-glass .card-icon svg { color: #a5b4fc; }
+    .dark-glass .chart-empty { color: #cbd5e1; }
+    .bars-list { display: flex; flex-direction: column; gap: 16px; }
+    .bar-row { display: flex; flex-direction: column; gap: 6px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 13px; }
+    .bar-label { font-weight: 600; color: var(--text-secondary); }
+    .bar-value { color: var(--text-primary); }
+    .bar-track { height: 12px; background: var(--glass-inner); border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width 0.35s ease; }
+    .dark-glass .bar-label { color: #cbd5e1; }
+    .dark-glass .bar-value { color: #ffffff; }
+    .dark-glass .bar-track { background: rgba(255, 255, 255, 0.14); }
     .card-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
     .card-header-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
     /* Ícone do cabeçalho do card em vidro, como o do KPI. */
@@ -533,11 +685,8 @@
     .recent-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--text-muted); text-align: center; padding: 28px 16px; }
     .recent-empty svg { width: 30px; height: 30px; color: var(--text-muted); }
 
-    .donut-layout { display: flex; align-items: center; justify-content: space-around; gap: 16px; flex-wrap: wrap; }
-    .legend-list { display: flex; flex-direction: column; gap: 12px; min-width: 180px; }
-    .legend-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
-    .legend-left { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-    .legend-dot { width: 10px; height: 10px; border-radius: 99px; }
+    /* Donut como a foto 1: anel grosso e rótulos FORA do anel (nome + %),
+       posicionados pelo JS ao redor do círculo. */
 
     .toolbar { padding: 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
     .toolbar-filters { display: flex; flex-wrap: wrap; gap: 12px; flex: 1; }
@@ -701,6 +850,7 @@
     /* Tablet retrato e telas menores: gráficos empilham (donut + legenda cabem sem apertar). */
     @media (max-width: 900px) {
       .charts-grid { grid-template-columns: 1fr; }
+      .destaque-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 820px) {
       .topbar { padding: 12px 16px; }
@@ -719,13 +869,15 @@
     @media (max-width: 640px) {
       .topbar { flex-wrap: wrap; row-gap: 12px; }
       .brand-text { display: none; }
+      .page-title { display: none; }
+      .quickbar { margin-left: 0; max-width: 100%; overflow-x: auto; }
       .content { padding: 16px 16px calc(var(--tabbar-height) + 48px); }
       .kpi-grid { gap: 12px; }
-      .kpi-card { padding: 16px; }
-      /* Ícone e valor menores no celular para o valor em R$ caber em 2 colunas. */
-      .kpi-icon { width: 44px; height: 44px; border-radius: 12px; }
-      .kpi-icon svg { width: 22px; height: 22px; }
-      .kpi-value { font-size: 19px; }
+      .kpi-dark { padding: 16px 16px 12px; }
+      .kpi-lime { padding: 10px 16px; }
+      /* Valor menor no celular para o valor em R$ caber em 2 colunas. */
+      .kpi-dark .kpi-value { font-size: 21px; }
+      .kpi-lime-num { font-size: 19px; }
       .card-icon { width: 40px; height: 40px; border-radius: 12px; }
       .card-icon svg { width: 20px; height: 20px; }
       .chart-card { padding: 16px; }
@@ -793,15 +945,58 @@
     body.logged-out .fab-menu,
     body.logged-out .two-line-menu,
     body.logged-out .menu-backdrop { display: none !important; }
-    .auth-card { width: 100%; max-width: 420px; margin: auto; padding: 28px 24px; border-radius: 24px; }
+    .auth-card { width: 100%; max-width: 480px; margin: auto; padding: 32px 28px; border-radius: 28px; }
+    /* Marca no topo do card (foto 2): só o nome em negrito, sem monograma. */
     .auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .auth-brand-name { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
     .auth-brand .brand-icon { width: 48px; height: 48px; font-size: 18px; border-radius: 14px; }
-    .auth-title { font-size: 22px; font-weight: 700; }
+    .auth-title { font-size: 24px; font-weight: 800; letter-spacing: -0.01em; }
     .auth-subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
-    .oauth-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--glass-btn); border: 1px solid var(--glass-btn-border); border-radius: 14px; padding: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); cursor: pointer; min-height: 48px; -webkit-backdrop-filter: blur(16px) saturate(1.8); backdrop-filter: blur(16px) saturate(1.8); box-shadow: var(--glass-inset), 0 2px 8px rgba(15, 23, 42, 0.08); }
+    .oauth-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--glass-btn); border: 1px solid var(--glass-btn-border); border-radius: 999px; padding: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); cursor: pointer; min-height: 48px; -webkit-backdrop-filter: blur(16px) saturate(1.8); backdrop-filter: blur(16px) saturate(1.8); box-shadow: var(--glass-inset), 0 2px 8px rgba(15, 23, 42, 0.08); }
     .oauth-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
     .oauth-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .oauth-btn + .oauth-btn { margin-top: 10px; }
+    /* Campos em pill de vidro com ícone em círculo branco (foto 2): o
+       input fica transparente dentro da pill; o rótulo fica só para
+       acessibilidade (sr-only) e o placeholder mostra o campo. */
+    .auth-fields { display: flex; flex-direction: column; gap: 12px; }
+    .auth-field {
+      display: flex; align-items: center; gap: 12px;
+      background: var(--bg-input);
+      -webkit-backdrop-filter: blur(12px) saturate(1.8);
+      backdrop-filter: blur(12px) saturate(1.8);
+      border: 1px solid var(--glass-btn-border);
+      border-radius: 999px;
+      padding: 6px 18px 6px 6px;
+      box-shadow: var(--glass-inset), 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+    .auth-field:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+    .auth-field-icon {
+      width: 44px; height: 44px; min-width: 44px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      display: flex; align-items: center; justify-content: center;
+      color: #0f172a; flex-shrink: 0;
+    }
+    .auth-field-icon svg { width: 22px; height: 22px; }
+    .auth-field input {
+      border: none; background: transparent; padding: 0; min-height: 44px;
+      -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+    }
+    .auth-field input:focus { box-shadow: none; }
+    .auth-field input::placeholder { color: var(--text-muted); opacity: 1; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    /* Botão de envio redondo com seta (foto 2): círculo branco com
+       seta escura, no canto inferior direito do formulário. */
+    .auth-submit-row { display: flex; justify-content: flex-end; margin-top: 18px; }
+    .auth-submit {
+      width: 56px; height: 56px; min-width: 56px; min-height: 56px; padding: 0;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.95); color: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 20px rgba(15, 23, 42, 0.25);
+    }
+    .auth-submit:hover { background: #ffffff; }
+    .auth-submit svg { width: 26px; height: 26px; }
     .auth-divider { display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: 13px; margin: 20px 0 16px; }
     .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
     .auth-error { display: none; color: var(--danger-text); background: var(--danger-bg); border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
@@ -851,12 +1046,10 @@
   <div id="auth-screen">
     <div class="card auth-card" id="login-screen">
       <div class="auth-brand">
-        <div class="brand-icon" aria-hidden="true">V</div>
-        <div>
-          <div class="auth-title">Entrar no Vendi</div>
-          <div class="auth-subtitle">Acesse com sua conta para ver seus registros.</div>
-        </div>
+        <span class="auth-brand-name">Vendi</span>
       </div>
+      <div class="auth-title" id="auth-title">Entrar no Vendi</div>
+      <div class="auth-subtitle">Acesse com sua conta para ver seus registros.</div>
 
       <button class="oauth-btn" id="btn-google" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.2 3.7-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.1-6.8-5.1L1.3 17.2C3.3 21.3 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.2 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.3 6.8C.5 8.4 0 10.1 0 12s.5 3.6 1.3 5.2l3.9-2.9z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.7 1.3 6.8l3.9 2.9c.9-2.9 3.6-5 6.8-5z"/></svg>
@@ -871,18 +1064,20 @@
 
       <div class="auth-error" id="login-erro" role="alert"></div>
       <form id="login-form">
-        <div class="form-grid" style="grid-template-columns: 1fr;">
-          <div class="form-group full">
-            <label for="login-email">E-mail *</label>
-            <input type="email" id="login-email" required placeholder="voce@exemplo.com" autocomplete="email" />
+        <div class="auth-fields">
+          <label class="sr-only" for="login-email">E-mail</label>
+          <div class="auth-field">
+            <span class="auth-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></span>
+            <input type="email" id="login-email" required placeholder="E-mail" autocomplete="email" />
           </div>
-          <div class="form-group full">
-            <label for="login-senha">Senha *</label>
-            <input type="password" id="login-senha" required minlength="8" maxlength="128" placeholder="Mínimo 8 caracteres" autocomplete="current-password" />
+          <label class="sr-only" for="login-senha">Senha</label>
+          <div class="auth-field">
+            <span class="auth-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+            <input type="password" id="login-senha" required minlength="8" maxlength="128" placeholder="Senha" autocomplete="current-password" />
           </div>
         </div>
-        <div class="form-actions" style="margin-top: 16px;">
-          <button type="submit" class="btn btn-primary" id="btn-auth-submit" style="flex: 1;">Entrar</button>
+        <div class="auth-submit-row">
+          <button type="submit" class="btn auth-submit" id="btn-auth-submit" aria-label="Entrar" title="Entrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
         </div>
       </form>
       <!-- Controle segmentado em pill de vidro (foto 2): Entrar | Criar conta. -->
@@ -901,8 +1096,8 @@
           <label for="verify-code">Código de verificação *</label>
           <input type="text" id="verify-code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" />
         </div>
-        <div class="form-actions" style="margin-top: 16px;">
-          <button type="submit" class="btn btn-primary" id="btn-verify-submit" style="flex: 1;">Confirmar e entrar</button>
+        <div class="auth-submit-row">
+          <button type="submit" class="btn auth-submit" id="btn-verify-submit" aria-label="Confirmar e entrar" title="Confirmar e entrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
         </div>
       </form>
       <div class="verify-actions">
@@ -914,12 +1109,22 @@
 
   <div class="main-wrapper">
     <header class="topbar">
-      <div class="topbar-left">
-        <div class="brand-icon" aria-hidden="true">V</div>
-        <div class="brand-text">
-          <h1>Vendi</h1>
+      <div class="brand-pill">Vendi</div>
+      <button class="topbar-menu-btn" id="btn-menu-topo" type="button" aria-label="Abrir menu" aria-expanded="false" title="Menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/></svg>
+      </button>
+      <h2 class="page-title" id="page-title">Painel Geral</h2>
+      <!-- Pill alongada de vidro escuro com as ações rápidas (foto 1):
+           tema sol/lua, exportar CSV, exportar Excel, importar CSV. -->
+      <div class="quickbar" role="toolbar" aria-label="Ações rápidas">
+        <div class="qb-theme" role="group" aria-label="Tema claro ou escuro">
+          <button class="qb-btn" id="qb-sol" type="button" aria-label="Tema claro" title="Tema claro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></button>
+          <button class="qb-btn" id="qb-lua" type="button" aria-label="Tema escuro" title="Tema escuro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
         </div>
-        <h2 class="page-title" id="page-title">Painel Geral</h2>
+        <span class="qb-sep" aria-hidden="true"></span>
+        <button class="qb-btn" id="qb-export-csv" type="button" aria-label="Exportar CSV" title="Exportar CSV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+        <button class="qb-btn" id="qb-export-xlsx" type="button" aria-label="Exportar Excel" title="Exportar Excel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg></button>
+        <button class="qb-btn" id="qb-import-csv" type="button" aria-label="Importar CSV" title="Importar CSV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>
       </div>
     </header>
 
@@ -928,40 +1133,62 @@
       <section class="view active" id="view-dashboard">
         <div class="kpi-grid">
           <div class="card kpi-card">
-            <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="20" x2="6" y2="14"/><line x1="12" y1="20" x2="12" y2="8"/><line x1="18" y1="20" x2="18" y2="11"/></svg></div>
-            <div class="kpi-body">
-              <div class="kpi-title">Total de Vendas</div>
+            <div class="kpi-dark">
               <div class="kpi-value" id="kpi-receita">R$ 0,00</div>
-              <div class="kpi-sub" id="kpi-receita-sub">0 vendas realizadas</div>
+              <div class="kpi-spark" id="kpi-receita-spark"></div>
+              <div class="kpi-title">Total de Vendas</div>
+            </div>
+            <div class="kpi-lime">
+              <span class="kpi-lime-num" id="kpi-receita-sec">0 vendas</span>
+              <span class="kpi-lime-pill">Vendas</span>
             </div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><rect x="2" y="11" width="20" height="2" fill="currentColor" stroke="none"/></svg></div>
-            <div class="kpi-body">
-              <div class="kpi-title">Total de Faturamento ( Bruto )</div>
+            <div class="kpi-dark">
               <div class="kpi-value" id="kpi-aberto">R$ 0,00</div>
-              <div class="kpi-sub" id="kpi-aberto-sub">Valor bruto vendido</div>
+              <div class="kpi-spark" id="kpi-aberto-spark"></div>
+              <div class="kpi-title">Total de Faturamento ( Bruto )</div>
+            </div>
+            <div class="kpi-lime">
+              <span class="kpi-lime-num" id="kpi-aberto-sec">0 registros</span>
+              <span class="kpi-lime-pill">Bruto</span>
             </div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></svg></div>
-            <div class="kpi-body">
-              <div class="kpi-title">Total de Rejeições</div>
+            <div class="kpi-dark">
               <div class="kpi-value" id="kpi-total">0</div>
-              <div class="kpi-sub" id="kpi-total-sub">Compras não aceitas</div>
+              <div class="kpi-spark" id="kpi-total-spark"></div>
+              <div class="kpi-title">Total de Rejeições</div>
+            </div>
+            <div class="kpi-lime">
+              <span class="kpi-lime-num" id="kpi-total-sec">0% do total</span>
+              <span class="kpi-lime-pill">Canceladas</span>
             </div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="2" y="2" width="20" height="20" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.5v7l6-3.5-6-3.5Z"/></svg></div>
-            <div class="kpi-body">
-              <div class="kpi-title">Ticket Médio ( Bruto )</div>
+            <div class="kpi-dark">
               <div class="kpi-value" id="kpi-ticket">R$ 0,00</div>
-              <div class="kpi-sub">Valor médio por venda</div>
+              <div class="kpi-spark" id="kpi-ticket-spark"></div>
+              <div class="kpi-title">Ticket Médio ( Bruto )</div>
+            </div>
+            <div class="kpi-lime">
+              <span class="kpi-lime-num" id="kpi-ticket-sec">R$ 0,00</span>
+              <span class="kpi-lime-pill">Concluídas</span>
             </div>
           </div>
         </div>
 
-        <div class="charts-grid">
+        <div class="destaque-grid">
+          <div class="card detalhe-card">
+            <div class="detalhe-foto" role="img" aria-label="Foto decorativa de lago de montanha">
+              <div class="detalhe-chips">
+                <span class="detalhe-chip" id="detalhe-chip-data">—</span>
+                <span class="detalhe-chip" id="detalhe-chip-status">—</span>
+              </div>
+            </div>
+            <div class="detalhe-body" id="detalhe-body"></div>
+          </div>
+
           <div class="card chart-card">
             <div class="card-header">
               <div class="card-header-main">
@@ -972,24 +1199,24 @@
                 </div>
               </div>
             </div>
-            <div class="donut-layout" id="chart-donut-container"></div>
-          </div>
-
-          <div class="card chart-card">
-            <div class="card-header">
-              <div class="card-header-main">
-                <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg></div>
-                <div>
-                  <div class="card-title">Volume Financeiro por Status</div>
-                  <div class="card-subtitle">Veja o volume de cada status</div>
-                </div>
-              </div>
-            </div>
-            <div id="chart-bars-container"></div>
+            <div class="donut-wrap" id="chart-donut-container"></div>
           </div>
         </div>
 
-        <div class="card" style="border-radius: 24px;">
+        <div class="card chart-card dark-glass" style="margin-bottom: 24px;">
+          <div class="card-header">
+            <div class="card-header-main">
+              <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg></div>
+              <div>
+                <div class="card-title">Volume Financeiro por Status</div>
+                <div class="card-subtitle">Veja o volume de cada status</div>
+              </div>
+            </div>
+          </div>
+          <div id="chart-bars-container"></div>
+        </div>
+
+        <div class="card" id="recent-card" style="border-radius: 24px;">
           <div class="card-header" style="padding: 20px 22px 0 22px;">
             <div class="card-header-main">
               <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
@@ -1356,28 +1583,119 @@
         // exibidos nestes cards: o faturamento usa a soma geral, as
         // rejeições são a quantidade de Cancelada em porStatus e o ticket
         // médio bruto é somaGeral / totalRegistros (0 se não há registros).
+        // A base verde-limão de cada card traz um número secundário real.
         document.getElementById("kpi-receita").textContent = formatBRL(resumo.receitaConcluida);
-        document.getElementById("kpi-receita-sub").textContent = `${resumo.qtdConcluida} vendas realizadas`;
+        document.getElementById("kpi-receita-sec").textContent = `${resumo.qtdConcluida} ${resumo.qtdConcluida === 1 ? "venda" : "vendas"}`;
 
         document.getElementById("kpi-aberto").textContent = formatBRL(resumo.somaGeral);
-        document.getElementById("kpi-aberto-sub").textContent = "Valor bruto vendido";
+        document.getElementById("kpi-aberto-sec").textContent = `${resumo.totalRegistros} ${resumo.totalRegistros === 1 ? "registro" : "registros"}`;
 
         const canceladas = (resumo.porStatus.find((s) => s.status === "Cancelada") || { quantidade: 0 }).quantidade;
         document.getElementById("kpi-total").textContent = canceladas;
-        document.getElementById("kpi-total-sub").textContent = "Compras não aceitas";
+        document.getElementById("kpi-total-sec").textContent = resumo.totalRegistros > 0
+          ? `${Math.round((canceladas / resumo.totalRegistros) * 100)}% do total`
+          : "0% do total";
 
         const ticketBruto = resumo.totalRegistros > 0 ? resumo.somaGeral / resumo.totalRegistros : 0;
         document.getElementById("kpi-ticket").textContent = formatBRL(ticketBruto);
+        document.getElementById("kpi-ticket-sec").textContent = resumo.qtdConcluida > 0
+          ? formatBRL(resumo.receitaConcluida / resumo.qtdConcluida)
+          : "R$ 0,00";
 
         recentRecords = resumo.recentes;
         renderDonutChart(resumo.totalRegistros, resumo.porStatus);
         renderBarChart(resumo.totalRegistros, resumo.porStatus);
         renderRecentList(resumo.recentes);
+        renderDetalhe(resumo.recentes);
+        // Sparkline preenche depois (busca própria); os KPIs já pintaram.
+        renderSparklines();
       } catch (e) {
         showToast(e.message, true);
       }
     }
 
+    // Card de detalhes (foto 1): o registro mais recente, com foto,
+    // chips de data e status e os dados reais. Sem registros, estado vazio.
+    function renderDetalhe(recentes) {
+      const body = document.getElementById("detalhe-body");
+      const chipData = document.getElementById("detalhe-chip-data");
+      const chipStatus = document.getElementById("detalhe-chip-status");
+      const r = recentes && recentes[0];
+      if (!r) {
+        chipData.style.display = "none";
+        chipStatus.style.display = "none";
+        body.innerHTML = `
+          <div class="detalhe-titulo">Último registro</div>
+          <p class="detalhe-vazio">Nenhum registro ainda.</p>
+          <p class="detalhe-sub">Cadastre seu primeiro cliente para ver os detalhes dele aqui.</p>
+          <button class="btn btn-primary" id="btn-detalhe-novo" type="button">Cadastrar o primeiro cliente</button>`;
+        document.getElementById("btn-detalhe-novo").addEventListener("click", () => switchView("form"));
+        return;
+      }
+      const cfg = STATUS_CONFIG[r.status] || STATUS_CONFIG["Pendente"];
+      chipData.style.display = "";
+      chipStatus.style.display = "";
+      chipData.textContent = formatDate(r.createdAt);
+      chipStatus.textContent = r.status;
+      body.innerHTML = `
+        <div class="detalhe-titulo">Último registro</div>
+        <div class="detalhe-nome">${escapeHTML(r.nome)}</div>
+        <div class="detalhe-linha"><span>E-mail</span><strong>${escapeHTML(r.email)}</strong></div>
+        <div class="detalhe-linha"><span>Valor</span><strong>${formatBRL(r.valor)}</strong></div>
+        <div class="detalhe-linha"><span>Status</span><span class="badge ${cfg.badgeClass}"><span class="badge-dot"></span>${escapeHTML(r.status)}</span></div>
+        <button class="btn btn-primary" id="btn-detalhe-ver-todos" type="button">Ver todos →</button>`;
+      document.getElementById("btn-detalhe-ver-todos").addEventListener("click", () => {
+        document.getElementById("recent-card").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+
+    // Sparkline verde dos KPIs (foto 1): série por dia (últimos 14 dias
+    // com registros) a partir dos registros reais. Sem dados suficientes
+    // (menos de 2 dias), o espaço fica vazio — sem inventar números.
+    function seriePorDia(registros, agregar) {
+      const porDia = new Map();
+      registros.forEach((r) => {
+        const dia = new Date(r.createdAt).toISOString().slice(0, 10);
+        porDia.set(dia, (porDia.get(dia) || 0) + agregar(r));
+      });
+      return [...porDia.keys()].sort().slice(-14).map((d) => porDia.get(d));
+    }
+    function sparklineSVG(pontos) {
+      if (!pontos || pontos.length < 2) return "";
+      const w = 200, h = 36, pad = 3;
+      const max = Math.max(...pontos), min = Math.min(...pontos);
+      const span = max - min || 1;
+      const xs = pontos.map((_, i) => pad + (i * (w - pad * 2)) / (pontos.length - 1));
+      const ys = pontos.map((v) => pad + (1 - (v - min) / span) * (h - pad * 2));
+      const pts = xs.map((x, i) => `${x.toFixed(1)},${ys[i].toFixed(1)}`).join(" ");
+      return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+    async function renderSparklines() {
+      let todos = [];
+      try {
+        todos = await apiFetch("/api/registros?limit=200&sort=recentes");
+      } catch (e) {
+        todos = [];
+      }
+      if (!Array.isArray(todos)) todos = [];
+      const concluidas = todos.filter((r) => r.status === "Concluída");
+      const canceladasR = todos.filter((r) => r.status === "Cancelada");
+      const s1 = seriePorDia(concluidas, (r) => r.valor);
+      const s2 = seriePorDia(todos, (r) => r.valor);
+      const s3 = seriePorDia(canceladasR, () => 1);
+      // Ticket médio diário: soma do dia dividida pela quantidade do dia.
+      const somaDia = seriePorDia(todos, (r) => r.valor);
+      const qtdDia = seriePorDia(todos, () => 1);
+      const s4 = somaDia.map((v, i) => v / qtdDia[i]);
+      document.getElementById("kpi-receita-spark").innerHTML = sparklineSVG(s1);
+      document.getElementById("kpi-aberto-spark").innerHTML = sparklineSVG(s2);
+      document.getElementById("kpi-total-spark").innerHTML = sparklineSVG(s3);
+      document.getElementById("kpi-ticket-spark").innerHTML = sparklineSVG(s4);
+    }
+
+    // Donut como a foto 1: anel grosso e rótulos FORA do anel (nome + %),
+    // posicionados ao redor do círculo pelo ângulo médio de cada segmento.
+    // Os rótulos são afastados verticalmente quando ficam próximos demais.
     function renderDonutChart(total, porStatus) {
       const container = document.getElementById("chart-donut-container");
       if (total === 0) {
@@ -1385,7 +1703,7 @@
         return;
       }
 
-      const radius = 64;
+      const size = 200, cx = 100, cy = 100, radius = 58;
       const circumference = 2 * Math.PI * radius;
       let offset = 0;
 
@@ -1401,33 +1719,40 @@
       const circlesSVG = segments
         .filter((s) => s.quantidade > 0)
         .map(
-          (s) => `<circle cx="85" cy="85" r="${radius}" fill="transparent" stroke="${s.color}" stroke-width="22"
-            stroke-dasharray="${s.dash} ${circumference}" stroke-dashoffset="${-s.offset}" transform="rotate(-90 85 85)">
+          (s) => `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="transparent" stroke="${s.color}" stroke-width="30"
+            stroke-dasharray="${s.dash} ${circumference}" stroke-dashoffset="${-s.offset}" transform="rotate(-90 ${cx} ${cy})">
             <title>${escapeHTML(s.status)}: ${s.quantidade} (${Math.round(s.pct * 100)}%)</title></circle>`
         )
         .join("");
 
-      const legendHTML = segments
-        .map(
-          (s) => `
-          <div class="legend-item">
-            <div class="legend-left">
-              <span class="legend-dot" style="background: ${s.color}"></span>
-              <span>${escapeHTML(s.status)}</span>
-            </div>
-            <strong>${s.quantidade} (${Math.round(s.pct * 100)}%)</strong>
-          </div>`
-        )
+      // Rótulos fora do anel: ângulo médio do segmento (0 = topo, horário).
+      const labels = segments
+        .filter((s) => s.quantidade > 0)
+        .map((s) => {
+          const ang = ((s.offset + s.dash / 2) / circumference) * 2 * Math.PI;
+          return {
+            x: 50 + 43 * Math.sin(ang),
+            y: 50 - 43 * Math.cos(ang),
+            html: `${escapeHTML(s.status)}<strong>${Math.round(s.pct * 100)}%</strong>`,
+          };
+        })
+        .sort((a, b) => a.y - b.y);
+      // Afasta rótulos com o mesmo y (segmentos pequenos vizinhos).
+      for (let i = 1; i < labels.length; i++) {
+        if (labels[i].y - labels[i - 1].y < 13) labels[i].y = labels[i - 1].y + 13;
+      }
+      const labelsHTML = labels
+        .map((l) => `<div class="donut-label-out" style="left: ${l.x.toFixed(1)}%; top: ${l.y.toFixed(1)}%;">${l.html}</div>`)
         .join("");
 
       container.innerHTML = `
-        <svg width="170" height="170" viewBox="0 0 170 170">
-          <circle cx="85" cy="85" r="${radius}" fill="transparent" style="stroke: var(--glass-inner);" stroke-width="22" />
+        <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+          <circle cx="${cx}" cy="${cy}" r="${radius}" fill="transparent" style="stroke: var(--glass-inner);" stroke-width="30" />
           ${circlesSVG}
-          <text x="85" y="81" text-anchor="middle" font-size="22" font-weight="700" class="donut-total">${total}</text>
-          <text x="85" y="99" text-anchor="middle" font-size="11" class="donut-label">registros</text>
+          <text x="${cx}" y="94" text-anchor="middle" font-size="24" font-weight="700" class="donut-total">${total}</text>
+          <text x="${cx}" y="114" text-anchor="middle" font-size="11" class="donut-label">registros</text>
         </svg>
-        <div class="legend-list">${legendHTML}</div>
+        ${labelsHTML}
       `;
     }
 
@@ -1440,19 +1765,19 @@
 
       const maxVal = Math.max(...porStatus.map((s) => s.totalValor), 1);
       container.innerHTML = `
-        <div style="display: flex; flex-direction: column; gap: 16px;">
+        <div class="bars-list">
           ${porStatus
             .map((s) => {
               const color = (STATUS_CONFIG[s.status] || STATUS_CONFIG["Pendente"]).color;
               const widthPct = Math.round((s.totalValor / maxVal) * 100);
               return `
-                <div>
-                  <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
-                    <span style="font-weight: 600; color: var(--text-secondary);">${escapeHTML(s.status)}</span>
-                    <strong>${formatBRL(s.totalValor)}</strong>
+                <div class="bar-row">
+                  <div class="bar-head">
+                    <span class="bar-label">${escapeHTML(s.status)}</span>
+                    <strong class="bar-value">${formatBRL(s.totalValor)}</strong>
                   </div>
-                  <div style="height: 12px; background: var(--glass-inner); border-radius: 99px; overflow: hidden;">
-                    <div style="height: 100%; width: ${widthPct}%; background: ${color}; border-radius: 99px; transition: width 0.35s ease;"></div>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width: ${widthPct}%; background: ${color};"></div>
                   </div>
                 </div>
               `;
@@ -2073,12 +2398,16 @@
       menuBackdrop.classList.add("open");
       fabMenu.setAttribute("aria-expanded", "true");
       fabMenu.setAttribute("aria-label", "Fechar menu");
+      const topo = document.getElementById("btn-menu-topo");
+      if (topo) { topo.setAttribute("aria-expanded", "true"); topo.setAttribute("aria-label", "Fechar menu"); }
     }
     function closeMenu() {
       twoLineMenu.classList.remove("open");
       menuBackdrop.classList.remove("open");
       fabMenu.setAttribute("aria-expanded", "false");
       fabMenu.setAttribute("aria-label", "Abrir menu");
+      const topo = document.getElementById("btn-menu-topo");
+      if (topo) { topo.setAttribute("aria-expanded", "false"); topo.setAttribute("aria-label", "Abrir menu"); }
     }
     function toggleMenu() {
       if (twoLineMenu.classList.contains("open")) closeMenu();
@@ -2120,10 +2449,22 @@
       if (btn) btn.setAttribute("aria-pressed", t === "escuro" ? "true" : "false");
       if (sw) sw.classList.toggle("on", t === "escuro");
       if (estado) estado.textContent = t === "escuro" ? "Atualmente: escuro" : "Atualmente: claro";
+      // Sol/lua da quickbar do topo: o ativo ganha o círculo claro.
+      const sol = document.getElementById("qb-sol");
+      const lua = document.getElementById("qb-lua");
+      if (sol) sol.classList.toggle("active", t === "claro");
+      if (lua) lua.classList.toggle("active", t === "escuro");
     }
     document.getElementById("btn-tema").addEventListener("click", () => {
       aplicarTema(temaAtual() === "escuro" ? "claro" : "escuro");
     });
+    // Ações rápidas do topo (foto 1): os mesmos atalhos do menu.
+    document.getElementById("btn-menu-topo").addEventListener("click", toggleMenu);
+    document.getElementById("qb-sol").addEventListener("click", () => aplicarTema("claro"));
+    document.getElementById("qb-lua").addEventListener("click", () => aplicarTema("escuro"));
+    document.getElementById("qb-export-csv").addEventListener("click", () => document.getElementById("btn-export-csv").click());
+    document.getElementById("qb-export-xlsx").addEventListener("click", () => document.getElementById("btn-export-xlsx").click());
+    document.getElementById("qb-import-csv").addEventListener("click", () => document.getElementById("btn-import-csv").click());
     aplicarTema(temaAtual(), false);
 
     // ---------------- Login / verificação / OAuth ----------------
@@ -2172,7 +2513,10 @@
        só com dois botões em vez de um link que trocava o texto. */
     function setAuthMode(mode) {
       authMode = mode;
-      document.getElementById("btn-auth-submit").textContent = authMode === "login" ? "Entrar" : "Criar conta";
+      const submit = document.getElementById("btn-auth-submit");
+      submit.setAttribute("aria-label", authMode === "login" ? "Entrar" : "Criar conta");
+      submit.title = authMode === "login" ? "Entrar" : "Criar conta";
+      document.getElementById("auth-title").textContent = authMode === "login" ? "Entrar no Vendi" : "Criar sua conta";
       document.getElementById("seg-login").classList.toggle("active", authMode === "login");
       document.getElementById("seg-login").setAttribute("aria-selected", authMode === "login");
       document.getElementById("seg-cadastro").classList.toggle("active", authMode === "registrar");
