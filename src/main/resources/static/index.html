@@ -152,7 +152,6 @@
     [data-theme="escuro"] .tabbar { border-color: rgba(255, 255, 255, 0.28); background: rgba(6, 35, 43, 0.60); }
     [data-theme="escuro"] .nav-btn { color: var(--text-primary); }
     [data-theme="escuro"] .nav-btn:hover { background-color: var(--bg-hover); }
-    [data-theme="escuro"] .fab-menu { border-color: var(--border); color: var(--text-primary); background: rgba(30, 41, 59, 0.30); }
     [data-theme="escuro"] .two-line-menu { border-color: var(--border); background: rgba(30, 41, 59, 0.60); }
     [data-theme="escuro"] .menu-item:hover { background: var(--bg-hover); }
     [data-theme="escuro"] .menu-backdrop { background: rgba(0, 0, 0, 0.6); }
@@ -286,35 +285,6 @@
     .nav-btn.active .icon-outline { display: none; }
     .nav-btn.active .icon-filled { display: block; }
 
-    /* Botão flutuante circular estilo foto 2: círculo branco, borda
-       cinza-clara, hambúrguer de DUAS linhas horizontais. Fica no canto
-       inferior direito, ACIMA da tab bar, para não cobri-la. */
-    .fab-menu {
-      position: fixed;
-      right: 20px;
-      bottom: calc(16px + var(--tabbar-height) + 16px + env(safe-area-inset-bottom, 0px));
-      z-index: 55;
-      width: 60px;
-      height: 60px;
-      border-radius: 50%;
-      background: var(--bg-card);
-      background: rgba(255, 255, 255, 0.30);
-      -webkit-backdrop-filter: blur(26px) saturate(2.0);
-      backdrop-filter: blur(26px) saturate(2.0);
-      border: 1px solid #d5d8de;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 8px 24px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.10);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      color: #000000;
-      transition: transform 0.15s ease, box-shadow 0.15s ease;
-    }
-    .fab-menu:hover { box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18); }
-    .fab-menu:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-    .fab-menu svg { width: 26px; height: 26px; }
-    .fab-menu[aria-expanded="true"] { transform: rotate(90deg); }
-
     /* Two-Line Menu: painel com itens em DUAS LINHAS
        (linha 1: título em negrito, linha 2: subtítulo em cinza). */
     .menu-backdrop {
@@ -427,7 +397,7 @@
     }
 
     /* Círculo do topo com hambúrguer de duas linhas (foto 1): abre o
-       mesmo Two-Line Menu do fab-menu. */
+       Two-Line Menu. */
     .topbar-menu-btn {
       width: 48px; height: 48px; min-width: 48px; border-radius: 50%;
       background: rgba(226, 232, 240, 0.85);
@@ -532,7 +502,7 @@
     .btn-pill { border-radius: 999px; padding: 8px 16px; font-size: 13px; background: var(--glass-btn); border-color: var(--glass-btn-border); }
 
     /* Alvos de toque sem delay de duplo toque no celular. */
-    .btn, .nav-btn, .fab-menu, .menu-item, .icon-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+    .btn, .nav-btn, .menu-item, .icon-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
     .view { display: none; animation: fadeIn 0.2s ease; }
     .view.active { display: block; }
@@ -859,7 +829,6 @@
       .tabbar { width: calc(100vw - 24px); }
       .nav-btn { min-width: 0; padding: 8px 6px 7px; }
       .toast-container { right: 16px; left: 16px; bottom: calc(var(--tabbar-height) + 100px + env(safe-area-inset-bottom, 0px)); }
-      .fab-menu { right: 16px; width: 56px; height: 56px; }
       .two-line-menu { right: 16px; bottom: calc(16px + var(--tabbar-height) + 16px + 68px + env(safe-area-inset-bottom, 0px)); }
       .toast { width: 100%; }
     }
@@ -909,23 +878,21 @@
       .tabbar { padding: 8px 10px; min-height: 68px; }
       .nav-btn { min-height: 52px; padding: 6px 4px; }
       .nav-btn svg { width: 26px; height: 26px; }
-      .fab-menu { width: 52px; height: 52px; right: 12px; }
       .two-line-menu { right: 12px; }
       .form-card { padding: 18px 14px; }
       .modal { padding: 20px 16px; }
     }
-    /* Celular/tablet deitado com pouca altura: tab bar e botão menores, menu com
+    /* Celular/tablet deitado com pouca altura: tab bar menor, menu com
        altura máxima menor para caber na tela. */
     @media (max-height: 500px) and (orientation: landscape) {
       .tabbar { min-height: 60px; padding: 6px 14px; }
       .nav-btn { min-height: 48px; }
-      .fab-menu { width: 48px; height: 48px; }
       .two-line-menu { max-height: calc(100dvh - 200px); }
       .content { padding-bottom: calc(var(--tabbar-height) + 32px); }
     }
 
     /* ---------------- Tela de login / verificação ----------------
-       Sem token, o app some (main-wrapper, tab bar e fab-menu) e só a
+       Sem token, o app some (main-wrapper e tab bar) e só a
        tela de login aparece. O token fica em localStorage. */
     /* Causa raiz da falta de centralização: o <body> é `display: flex`
        (linha ~50) e o #auth-screen é um item flex direto dele. Item flex
@@ -942,7 +909,6 @@
     body.logged-out #auth-screen { display: flex; }
     body.logged-out .main-wrapper,
     body.logged-out .tabbar,
-    body.logged-out .fab-menu,
     body.logged-out .two-line-menu,
     body.logged-out .menu-backdrop { display: none !important; }
     .auth-card { width: 100%; max-width: 480px; margin: auto; padding: 32px 28px; border-radius: 28px; }
@@ -1366,12 +1332,6 @@
       <svg class="icon-filled" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 8v8M8 12h8" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>
     </button>
   </nav>
-
-  <!-- Botão flutuante circular estilo foto 2: hambúrguer de DUAS linhas.
-       Abre o Two-Line Menu (painel com itens em duas linhas). -->
-  <button class="fab-menu" id="fab-menu" aria-label="Abrir menu" aria-expanded="false" aria-controls="two-line-menu" title="Menu">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/></svg>
-  </button>
 
   <div class="menu-backdrop" id="menu-backdrop"></div>
 
@@ -2389,23 +2349,18 @@
 
     // Two-Line Menu (botão circular com hambúrguer de duas linhas):
     // abre/fecha, fecha ao tocar fora, ao apertar Esc e ao escolher um item.
-    const fabMenu = document.getElementById("fab-menu");
     const twoLineMenu = document.getElementById("two-line-menu");
     const menuBackdrop = document.getElementById("menu-backdrop");
 
     function openMenu() {
       twoLineMenu.classList.add("open");
       menuBackdrop.classList.add("open");
-      fabMenu.setAttribute("aria-expanded", "true");
-      fabMenu.setAttribute("aria-label", "Fechar menu");
       const topo = document.getElementById("btn-menu-topo");
       if (topo) { topo.setAttribute("aria-expanded", "true"); topo.setAttribute("aria-label", "Fechar menu"); }
     }
     function closeMenu() {
       twoLineMenu.classList.remove("open");
       menuBackdrop.classList.remove("open");
-      fabMenu.setAttribute("aria-expanded", "false");
-      fabMenu.setAttribute("aria-label", "Abrir menu");
       const topo = document.getElementById("btn-menu-topo");
       if (topo) { topo.setAttribute("aria-expanded", "false"); topo.setAttribute("aria-label", "Abrir menu"); }
     }
@@ -2414,7 +2369,6 @@
       else openMenu();
     }
 
-    fabMenu.addEventListener("click", toggleMenu);
     menuBackdrop.addEventListener("click", closeMenu);
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
