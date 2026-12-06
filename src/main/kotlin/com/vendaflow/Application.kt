@@ -1,6 +1,9 @@
 package com.vendaflow
 
 import io.ktor.http.*
+import io.ktor.http.content.PartData
+import io.ktor.http.content.forEachPart
+import io.ktor.utils.io.toByteArray
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
@@ -762,6 +765,51 @@ fun Application.configureApp() {
                     ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, filename).toString()
                 )
                 call.respondBytes(bytes, ContentType.Text.CSV.withCharset(Charsets.UTF_8))
+            }
+
+            /**
+             * Importa registros de um CSV no formato exato da exportação
+             * (mesmo que o Excel abre e salva). Recebe o arquivo via
+             * multipart/form-data, campo `arquivo`. Limites de segurança:
+             * 2 MB e 5000 linhas de dados. As linhas válidas são importadas
+             * e as inválidas são reportadas com o número da linha e o
+             * motivo — ver [Database.importarCsvBytes].
+             */
+            post("/importar-csv") {
+                val usuarioId = call.exigirAuth() ?: return@post
+                val arquivo = try {
+                    val multipart = call.receiveMultipart()
+                    var bytes: ByteArray? = null
+                    multipart.forEachPart { parte ->
+                        try {
+                            if (parte is PartData.FileItem && parte.name == "arquivo") {
+                                bytes = parte.provider().toByteArray()
+                            }
+                        } finally {
+                            parte.release()
+                        }
+                    }
+                    bytes
+                } catch (e: Exception) {
+                    call.application.environment.log.warn("Importação CSV: multipart inválido", e)
+                    call.respond(HttpStatusCode.BadRequest, ErroResposta("Envie um arquivo CSV no campo \"arquivo\"."))
+                    return@post
+                }
+                if (arquivo == null || arquivo.isEmpty()) {
+                    call.respond(HttpStatusCode.BadRequest, ErroResposta("Selecione um arquivo CSV para importar."))
+                    return@post
+                }
+                if (arquivo.size > 2 * 1024 * 1024) {
+                    call.respond(HttpStatusCode.PayloadTooLarge, ErroResposta("O arquivo é muito grande (máximo 2 MB)."))
+                    return@post
+                }
+                try {
+                    val resultado = Database.importarCsvBytes(arquivo, usuarioId)
+                    call.respond(resultado)
+                } catch (e: Database.CsvImportInvalido) {
+                    val status = if (e.httpStatus == 413) HttpStatusCode.PayloadTooLarge else HttpStatusCode.BadRequest
+                    call.respond(status, ErroResposta(e.message ?: "Arquivo CSV inválido."))
+                }
             }
         }
     }

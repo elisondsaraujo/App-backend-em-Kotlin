@@ -391,6 +391,10 @@
     }
 
     .empty-state { text-align: center; padding: 48px 20px; color: var(--text-muted); }
+    .import-errors { margin: 12px 16px 0; padding: 12px 14px; border: 1px solid #f59e0b; background: #fffbeb; border-radius: 10px; font-size: 13px; text-align: left; }
+    .import-errors-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .import-errors ul { margin: 0; padding-left: 18px; max-height: 160px; overflow-y: auto; }
+    .import-errors li { margin: 2px 0; }
 
     .form-card { max-width: 720px; margin: 0 auto; padding: 28px; }
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 20px; }
@@ -732,6 +736,17 @@
             </div>
           </div>
 
+          <!-- Relatório de erros da importação de CSV: aparece só quando
+               alguma linha não foi importada; fecha no botão ou na próxima
+               importação sem erros. -->
+          <div id="import-errors" class="import-errors" style="display: none;">
+            <div class="import-errors-header">
+              <strong id="import-errors-title"></strong>
+              <button class="btn btn-outline btn-sm" id="btn-close-import-errors" type="button">Fechar</button>
+            </div>
+            <ul id="import-errors-list"></ul>
+          </div>
+
           <div class="table-container">
             <table>
               <thead>
@@ -842,6 +857,14 @@
         <span class="menu-line-2">Baixar todos os registros em planilha</span>
       </span>
     </button>
+    <button class="menu-item" id="btn-import-csv" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Importar CSV</span>
+        <span class="menu-line-2">Adicionar registros de uma planilha</span>
+      </span>
+    </button>
+    <input type="file" id="import-csv-input" accept=".csv,text/csv" hidden />
     <button class="menu-item" id="btn-logout" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
       <span class="menu-lines">
@@ -1272,6 +1295,68 @@
       }
     });
 
+    // Importar CSV: abre o seletor de arquivo e envia via multipart para
+    // /api/importar-csv, no mesmo formato da exportação. O servidor importa
+    // as linhas válidas e devolve as inválidas com linha e motivo; a lista
+    // e os KPIs são recarregados depois.
+    document.getElementById("btn-import-csv").addEventListener("click", () => {
+      document.getElementById("import-csv-input").click();
+    });
+
+    document.getElementById("import-csv-input").addEventListener("change", async (e) => {
+      const arquivo = e.target.files[0];
+      e.target.value = ""; // permite escolher o mesmo arquivo de novo
+      if (!arquivo) return;
+      try {
+        const formData = new FormData();
+        formData.append("arquivo", arquivo);
+        const headers = {};
+        const token = getToken();
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const res = await fetch("/api/importar-csv", { method: "POST", headers, body: formData });
+        if (res.status === 401) {
+          clearToken();
+          mostrarLogin();
+          throw new Error("Faça login para continuar.");
+        }
+        let data = null;
+        try { data = await res.json(); } catch {}
+        if (!res.ok) throw new Error(data && data.erro ? data.erro : "Falha ao importar CSV.");
+        const importados = data.importados || 0;
+        const ignorados = data.ignorados || 0;
+        if (importados > 0 && ignorados === 0) {
+          showToast(`${importados} registro(s) importado(s)!`);
+        } else if (importados > 0) {
+          showToast(`${importados} importado(s), ${ignorados} com erro.`, true);
+        } else {
+          showToast("Nenhum registro importado.", true);
+        }
+        mostrarErrosImportacao(data.erros || [], ignorados);
+        await loadRecords();
+        await loadDashboard();
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    function mostrarErrosImportacao(erros, ignorados) {
+      const bloco = document.getElementById("import-errors");
+      const lista = document.getElementById("import-errors-list");
+      const titulo = document.getElementById("import-errors-title");
+      if (!erros || erros.length === 0) {
+        bloco.style.display = "none";
+        lista.innerHTML = "";
+        return;
+      }
+      titulo.textContent = `${ignorados} linha(s) não importada(s):`;
+      lista.innerHTML = erros.map((e) => `<li>Linha ${e.linha}: ${escapeHTML(e.motivo)}</li>`).join("");
+      bloco.style.display = "block";
+    }
+
+    document.getElementById("btn-close-import-errors").addEventListener("click", () => {
+      document.getElementById("import-errors").style.display = "none";
+    });
+
     document.getElementById("field-telefone").addEventListener("input", (e) => {
       e.target.value = maskPhone(e.target.value);
     });
@@ -1371,6 +1456,7 @@
     });
     // Exportar fecha o menu ao escolher o item (o download já foi iniciado).
     document.getElementById("btn-export-csv").addEventListener("click", closeMenu);
+    document.getElementById("btn-import-csv").addEventListener("click", closeMenu);
 
     // ---------------- Login / verificação / OAuth ----------------
     let authMode = "login"; // "login" | "registrar"
