@@ -10,7 +10,7 @@ class ValidacaoTest {
         nome: String = "Ana Paula",
         email: String = "ana@example.com",
         telefone: String = "(11) 98765-4321",
-        valor: Double = 100.0,
+        valor: Long = 10000L,
         status: String = "Pendente"
     ) = RegistroInput(nome, email, telefone, valor, status)
 
@@ -48,11 +48,13 @@ class ValidacaoTest {
     }
 
     @Test
-    fun `valor negativo, infinito e muito alto`() {
-        assertEquals("O valor não pode ser negativo.", Validacao.validar(input(valor = -1.0)))
-        assertEquals("O valor não pode ser negativo.", Validacao.validar(input(valor = Double.NaN)))
-        assertEquals("O valor não pode ser negativo.", Validacao.validar(input(valor = Double.POSITIVE_INFINITY)))
-        assertEquals("Valor muito alto.", Validacao.validar(input(valor = 1_000_000_001.0)))
+    fun `valor negativo e muito alto`() {
+        // Long não tem NaN nem infinito: o JSON inválido nem chega aqui
+        // (400 de JSON inválido na rota) — o que a validação vê é o sinal
+        // e o teto, em centavos (R$ 1.000.000.000 = 100.000.000.000).
+        assertEquals("O valor não pode ser negativo.", Validacao.validar(input(valor = -1L)))
+        assertEquals("Valor muito alto.", Validacao.validar(input(valor = 100_000_000_001L)))
+        assertNull(Validacao.validar(input(valor = 100_000_000_000L)))
     }
 
     @Test

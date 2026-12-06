@@ -96,8 +96,8 @@ class ImportXlsxTest {
     fun `round-trip exportar xlsx e importar no mesmo formato`() {
         val origem = novoUsuario()
         val destino = novoUsuario()
-        Database.inserir(RegistroInput("Ana", "ana@exemplo.com", "11999999999", 1234.56, "Concluída"), origem)
-        Database.inserir(RegistroInput("Beto", "beto@exemplo.com", "11888888888", 100.0, "Pendente"), origem)
+        Database.inserir(RegistroInput("Ana", "ana@exemplo.com", "11999999999", 123456L, "Concluída"), origem)
+        Database.inserir(RegistroInput("Beto", "beto@exemplo.com", "11888888888", 10000L, "Pendente"), origem)
 
         val exportado = Database.exportarXlsxBytes(origem)
         // O .xlsx é um zip (magic number PK).
@@ -109,7 +109,7 @@ class ImportXlsxTest {
         assertEquals(0, resultado.ignorados)
         val importados = Database.listar("", "Todos", "nome-az", usuarioId = destino)
         assertEquals(listOf("Ana", "Beto"), importados.map { it.nome })
-        assertEquals(1234.56, importados.first { it.nome == "Ana" }.valor, 0.001)
+        assertEquals(123456L, importados.first { it.nome == "Ana" }.valor)
         // ID e data do arquivo são ignorados: ID novo e data atual.
         assertTrue(importados.all { it.id != 999L })
     }
@@ -150,7 +150,7 @@ class ImportXlsxTest {
     @Test
     fun `email duplicado no xlsx e erro da linha`() {
         val usuario = novoUsuario()
-        Database.inserir(RegistroInput("Zé", "ze@exemplo.com", "11777777777", 10.0, "Concluída"), usuario)
+        Database.inserir(RegistroInput("Zé", "ze@exemplo.com", "11777777777", 1000L, "Concluída"), usuario)
         val resultado = Database.importarXlsxBytes(
             xlsxComLinhas(
                 linhaValida(),

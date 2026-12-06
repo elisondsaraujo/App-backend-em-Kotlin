@@ -1,13 +1,9 @@
 package com.vendaflow
 
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.security.PublicKey
 import java.util.Base64
@@ -15,7 +11,7 @@ import java.util.Base64
 /**
  * Fluxos OAuth2 "Entrar com Google" e "Entrar com Apple".
  *
- * Tudo com java.net.HttpURLConnection — nenhuma lib nova. Os segredos vêm
+ * Tudo pelo executor HTTP unico (ver Http.kt) — nenhuma lib nova. Os segredos vêm
  * de variáveis de ambiente (ver README); sem eles, os endpoints respondem
  * 501 e o frontend desabilita os botões.
  *
@@ -29,58 +25,19 @@ import java.util.Base64
  * Apple É validado: assinatura RS256 com as chaves públicas de
  * https://appleid.apple.com/auth/keys (por kid), iss, aud e exp.
  */
-object HttpJson {
-    private val json = Json { ignoreUnknownKeys = true }
-
-    fun postForm(url: String, campos: Map<String, String>): JsonObject {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 15_000
-            readTimeout = 15_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-        }
-        conn.outputStream.use { it.write(FormUrl.encode(campos).toByteArray(Charsets.UTF_8)) }
-        val status = conn.responseCode
-        // O reader é fechado com use: sem isso, o corpo ficava sem
-        // consumir/fechar e o socket não voltava ao pool.
-        val corpo = (if (status in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader()?.use { it.readText() } ?: ""
-        if (status !in 200..299) throw RuntimeException("HTTP $status em $url: ${corpo.take(300)}")
-        return json.parseToJsonElement(corpo) as JsonObject
-    }
-
-    fun getComBearer(url: String, token: String): JsonObject {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 15_000
-            readTimeout = 15_000
-            setRequestProperty("Authorization", "Bearer $token")
-        }
-        val status = conn.responseCode
-        val corpo = (if (status in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader()?.use { it.readText() } ?: ""
-        if (status !in 200..299) throw RuntimeException("HTTP $status em $url: ${corpo.take(300)}")
-        return json.parseToJsonElement(corpo) as JsonObject
-    }
-
-    fun get(url: String): JsonObject {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 15_000
-            readTimeout = 15_000
-        }
-        val status = conn.responseCode
-        val corpo = (if (status in 200..299) conn.inputStream else conn.errorStream)
-            ?.bufferedReader()?.use { it.readText() } ?: ""
-        if (status !in 200..299) throw RuntimeException("HTTP $status em $url: ${corpo.take(300)}")
-        return json.parseToJsonElement(corpo) as JsonObject
-    }
-}
-
 object GoogleOAuth {
     data class UsuarioGoogle(val sub: String, val email: String, val emailVerificado: Boolean)
 
+    /**
+     * URL de autorização do Google.
+     *
+     * Item 37: SEM `access_type=offline` — ele faria o Google devolver
+     * um refresh token, e o app nunca pediu nem usou esse refresh (a
+     * troca do código só lê o `access_token` para o userinfo; a sessão
+     * do Vendi é própria, de 30 dias). Pedir um refresh sem usar é
+     * pedir um poder a mais sem necessidade — e um refresh vazado
+     * valeria até ser revogado.
+     */
     fun urlAutorizacao(clientId: String, redirectUri: String, state: String): String {
         val q = FormUrl.encode(
             mapOf(
@@ -88,7 +45,6 @@ object GoogleOAuth {
                 "redirect_uri" to redirectUri,
                 "response_type" to "code",
                 "scope" to "openid email profile",
-                "access_type" to "offline",
                 "state" to state
             )
         )
@@ -178,7 +134,11 @@ object AppleOAuth {
             ?: throw RuntimeException("Apple não devolveu id_token.")
     }
 
-    /** Busca as chaves públicas da Apple (JWKS) — usadas para validar o id_token. */
+    /**
+     * Busca as chaves públicas da Apple (JWKS) — usadas para validar o id_token.
+     * A busca direta é usada só como fonte do cache ([buscarChavesComCache]);
+     * [validarIdToken] usa o cache por padrão.
+     */
     fun buscarChavesPublicas(): Map<String, PublicKey> {
         val jwks = HttpJson.get("https://appleid.apple.com/auth/keys")
         val chaves = mutableMapOf<String, PublicKey>()
@@ -205,6 +165,59 @@ object AppleOAuth {
     }
 
     /**
+     * Cache do JWKS da Apple (item 14): as chaves mudam raramente e o
+     * endpoint era consultado a cada login, sem cache. TTL de 1 h: curto
+     * o bastante para uma rotação de chaves chegar rápido (a Apple mantém
+     * as chaves antigas válidas durante a rotação) e longo o bastante
+     * para quase nenhum login buscar na rede. Não é fixado para sempre:
+     * vencido o TTL, busca de novo.
+     *
+     * Se a busca falhar e houver um cache vencido, ele é usado (com aviso
+     * no log) — uma falha transitória de rede não tranca todos os logins.
+     * Sem cache nenhum, a falha sobe e o callback responde 502 com
+     * mensagem clara (nunca 500 genérico).
+     */
+    private const val TTL_JWKS_MS = 60L * 60 * 1000
+    private val travaJwks = Any()
+
+    @Volatile
+    private var cacheJwks: Map<String, PublicKey>? = null
+
+    @Volatile
+    private var cacheJwksEmMs: Long = 0
+
+    fun buscarChavesComCache(
+        buscar: () -> Map<String, PublicKey> = ::buscarChavesPublicas,
+        agoraMs: Long = System.currentTimeMillis()
+    ): Map<String, PublicKey> {
+        synchronized(travaJwks) {
+            val emCache = cacheJwks
+            if (emCache != null && agoraMs - cacheJwksEmMs < TTL_JWKS_MS) return emCache
+            return try {
+                val frescas = buscar()
+                cacheJwks = frescas
+                cacheJwksEmMs = agoraMs
+                frescas
+            } catch (e: Exception) {
+                // Falha transitória com cache vencido: usa o vencido em vez
+                // de trancar o login; sem cache, a falha sobe.
+                if (emCache != null) {
+                    Log.aviso("JWKS da Apple indisponível; usando cache vencido: ${e.message}")
+                    emCache
+                } else throw e
+            }
+        }
+    }
+
+    /** Só para testes: descarta o cache do JWKS. */
+    fun limparCacheJwks() {
+        synchronized(travaJwks) {
+            cacheJwks = null
+            cacheJwksEmMs = 0
+        }
+    }
+
+    /**
      * Valida o id_token da Apple: assinatura (RS256 com a chave do JWKS
      * correspondente ao kid), iss, aud e exp.
      *
@@ -212,12 +225,13 @@ object AppleOAuth {
      * qualquer checagem falha. O e-mail pode ser o endereço real ou o
      * endereço relay privado da Apple — os dois são aceitos como estão.
      *
-     * @param buscarChaves injetável para testes (por padrão, busca na Apple).
+     * @param buscarChaves injetável para testes (por padrão, o JWKS com
+     * cache de 1 h — ver [buscarChavesComCache]).
      */
     fun validarIdToken(
         idToken: String,
         clientId: String,
-        buscarChaves: () -> Map<String, PublicKey> = ::buscarChavesPublicas
+        buscarChaves: () -> Map<String, PublicKey> = ::buscarChavesComCache
     ): UsuarioApple? {
         val partes = idToken.split(".")
         if (partes.size != 3) return null
@@ -244,10 +258,61 @@ object AppleOAuth {
     }
 }
 
-/** Estados anti-CSRF do OAuth (em memória, 10 min). */
+/** Nome do cookie que vincula o state OAuth ao navegador (item 5). */
+const val COOKIE_STATE_OAUTH = "vendi_oauth_state"
+
+/**
+ * Confere o cookie de state contra o state do callback (item 5): o state
+ * sozinho não basta — sem o vínculo com o navegador, um atacante inicia
+ * o fluxo e faz a vítima completá-lo na conta do atacante (login CSRF).
+ * A comparação é em tempo constante; cookie ausente ou diferente rejeita.
+ */
+fun cookieStateConfere(cookieState: String?, state: String?): Boolean {
+    if (cookieState.isNullOrBlank() || state.isNullOrBlank()) return false
+    return java.security.MessageDigest.isEqual(
+        cookieState.toByteArray(Charsets.UTF_8),
+        state.toByteArray(Charsets.UTF_8)
+    )
+}
+
+/**
+ * Follow-up do item 5 (fase 6): a MESMA checagem do cookie de state,
+ * para o callback da Microsoft (`/api/auth/microsoft/callback`). O
+ * item 5 nomeava Google/Apple, mas o mesmo ataque de vinculação existe
+ * aqui: o state da Microsoft guarda o `usuarioId` de quem iniciou a
+ * conexão, então sem o vínculo com o navegador um atacante inicia a
+ * conexão e faz a vítima completá-la — vinculando o OneDrive DO
+ * ATACANTE à conta Vendi da vítima (ou o da vítima à conta do
+ * atacante). A ordem é a mesma do Google/Apple: o cookie é conferido
+ * ANTES de consumir o state, para um cookie errado não queimar o state
+ * (dá para tentar de novo dentro dos 10 min). Devolve o `usuarioId`
+ * guardado no state, ou null quando o cookie falta/diverge ou o state
+ * não existe/expirou.
+ */
+fun conferirStateMicrosoft(cookieState: String?, state: String?): Long? {
+    if (!cookieStateConfere(cookieState, state)) return null
+    return OAuthState.consumirComUsuario(state)
+}
+
+/**
+ * Estados anti-CSRF do OAuth (em memória, 10 min).
+ *
+ * Limitações documentadas (item 6): os states NÃO sobrevivem a um restart
+ * do servidor — aceito, porque o usuário só precisa clicar de novo no
+ * botão do provedor (o state é recriado). O mapa tem teto
+ * ([MAX_ESTADOS]): sem teto, cada início de fluxo criaria um state para
+ * sempre (o expurgo só remove os expirados). Acima do teto, o state mais
+ * antigo é descartado — quem estava no meio do login clica de novo. O
+ * rate limit por IP nas rotas de início (200/15 min) impede um único IP
+ * de encher o mapa sozinho.
+ */
 object OAuthState {
-    private data class Entrada(val expiraEmMs: Long, val usuarioId: Long? = null)
+    private data class Entrada(val expiraEmMs: Long, val usuarioId: Long? = null, val sequencia: Long)
     private val estados = java.util.concurrent.ConcurrentHashMap<String, Entrada>()
+    private val proximaSequencia = java.util.concurrent.atomic.AtomicLong(0)
+
+    /** Teto de states em memória (item 6). */
+    const val MAX_ESTADOS = 1000
 
     /**
      * Gera um state. O [usuarioId] é opcional e só é usado pela conexão
@@ -258,8 +323,18 @@ object OAuthState {
      */
     fun gerar(usuarioId: Long? = null): String {
         expurgarExpirados()
+        if (estados.size >= MAX_ESTADOS) {
+            // Descarta o mais antigo (menor sequência): o expurgo acima
+            // só remove os expirados, e um ataque lento poderia manter o
+            // mapa cheio de states ainda válidos.
+            estados.entries.minByOrNull { it.value.sequencia }?.key?.let { estados.remove(it) }
+        }
         val state = Tokens.gerar()
-        estados[state] = Entrada(System.currentTimeMillis() + 10 * 60 * 1000, usuarioId)
+        estados[state] = Entrada(
+            System.currentTimeMillis() + 10 * 60 * 1000,
+            usuarioId,
+            proximaSequencia.incrementAndGet()
+        )
         return state
     }
 
@@ -296,8 +371,8 @@ object OAuthState {
     }
 
     /** Registra um state com expiração explícita — usado pelos testes. */
-    fun registrarComExpiracao(state: String, expiraEmMs: Long) {
-        estados[state] = Entrada(expiraEmMs)
+    fun registrarComExpiracao(state: String, expiraEmMs: Long, usuarioId: Long? = null) {
+        estados[state] = Entrada(expiraEmMs, usuarioId, proximaSequencia.incrementAndGet())
     }
 
     /** Quantos states estão guardados — usado pelos testes. */

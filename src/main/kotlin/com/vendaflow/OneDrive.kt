@@ -1,5 +1,6 @@
 package com.vendaflow
 
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -8,8 +9,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import java.io.ByteArrayOutputStream
-import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
@@ -19,8 +18,8 @@ import java.net.URLEncoder
  * de planilha (workbook, célula a célula) não suporta o OneDrive de
  * consumidor, só o corporativo/SharePoint.
  *
- * Tudo com java.net.HttpURLConnection, como Google/Apple (OAuth.kt) —
- * nenhuma lib nova. As chamadas HTTP passam por [ExecutorHttp], que é
+ * Tudo pelo executor HTTP unico (ver Http.kt) — nenhuma lib nova.
+ * As chamadas HTTP passam por [ExecutorHttp], que é
  * injetável: os testes passam um executor falso (em memória) e o
  * servidor real usa [ExecutorHttpReal]. Sem essa costura, os testes
  * precisariam de um servidor HTTP local — e o sandbox desta VM bloqueia
@@ -62,25 +61,22 @@ object OneDrive {
     /** O arquivo do OneDrive passa do teto de 2 MB da importação. */
     class ArquivoGrandeDemais : RuntimeException("O arquivo é muito grande (máximo 2 MB).")
 
-    data class RespostaHttp(val status: Int, val cabecalhos: Map<String, List<String>>, val corpo: ByteArray)
+    /**
+     * Compatibilidade: os testes e as rotas usam `OneDrive.ExecutorHttp`
+     * e `OneDrive.RespostaHttp` — os tipos moram agora no cliente HTTP
+     * unico (ver Http.kt, item 40b); estes aliases mantem os nomes.
+     */
+    typealias ExecutorHttp = com.vendaflow.ExecutorHttp
+    typealias RespostaHttp = com.vendaflow.RespostaHttp
 
-    /** Uma chamada HTTP crua. Injetável para testes (padrão: [ExecutorHttpReal]). */
-    fun interface ExecutorHttp {
-        fun executar(
-            metodo: String,
-            url: String,
-            token: String?,
-            corpo: ByteArray?,
-            contentType: String?,
-            limiteBytes: Int?
-        ): RespostaHttp
-    }
-
-    /** Executor real: HttpURLConnection, sem libs novas. Falha de rede
-     *  (IOException: DNS, SSL, timeout) vira [ErroOneDrive] 502 — sem
-     *  isso, a rota devolveria 500 genérico, pois só captura
-     *  [ErroOneDrive]. [ArquivoGrandeDemais] passa direto (não é
-     *  IOException). */
+    /**
+     * Executor real do Graph: o executor unico, com as conversoes de
+     * erro do OneDrive. Falha de rede (IOException: DNS, SSL, timeout)
+     * vira [ErroOneDrive] 502 — sem isso, a rota devolveria 500
+     * generico, pois so captura [ErroOneDrive]. O teto de bytes vira
+     * [ArquivoGrandeDemais] (413 na rota). As duas conversoes viviam
+     * no executor antigo; o socket em si esta em Http.kt.
+     */
     object ExecutorHttpReal : ExecutorHttp {
         override fun executar(
             metodo: String,
@@ -90,61 +86,11 @@ object OneDrive {
             contentType: String?,
             limiteBytes: Int?
         ): RespostaHttp = try {
-            executarInterno(metodo, url, token, corpo, contentType, limiteBytes)
+            com.vendaflow.ExecutorHttpReal.executar(metodo, url, token, corpo, contentType, limiteBytes)
         } catch (e: java.io.IOException) {
             throw ErroOneDrive(502, "Falha de rede ao falar com o OneDrive: ${e.message}")
-        }
-
-        private fun executarInterno(
-            metodo: String,
-            url: String,
-            token: String?,
-            corpo: ByteArray?,
-            contentType: String?,
-            limiteBytes: Int?
-        ): RespostaHttp {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = metodo
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = false
-                if (token != null) setRequestProperty("Authorization", "Bearer $token")
-                if (contentType != null) setRequestProperty("Content-Type", contentType)
-                if (corpo != null) {
-                    doOutput = true
-                    setRequestProperty("Content-Length", corpo.size.toString())
-                }
-            }
-            if (corpo != null) conn.outputStream.use { it.write(corpo) }
-            val status = conn.responseCode
-            val cabecalhos = conn.headerFields.filterKeys { it != null }
-            // Content-Length maior que o teto: recusa antes de baixar tudo.
-            val tamanhoDeclarado = cabecalhos.entries
-                .firstOrNull { it.key.equals("Content-Length", ignoreCase = true) }
-                ?.value?.firstOrNull()?.toLongOrNull()
-            if (limiteBytes != null && tamanhoDeclarado != null && tamanhoDeclarado > limiteBytes) {
-                throw ArquivoGrandeDemais()
-            }
-            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
-            val corpoResposta = if (stream == null) {
-                ByteArray(0)
-            } else if (limiteBytes == null) {
-                stream.readBytes()
-            } else {
-                // Lê em blocos e para assim que passar do teto, sem baixar o resto.
-                val saida = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val lidos = stream.read(buffer)
-                    if (lidos < 0) break
-                    total += lidos
-                    if (total > limiteBytes) throw ArquivoGrandeDemais()
-                    saida.write(buffer, 0, lidos)
-                }
-                saida.toByteArray()
-            }
-            return RespostaHttp(status, cabecalhos, corpoResposta)
+        } catch (e: LimiteRespostaExcedido) {
+            throw ArquivoGrandeDemais()
         }
     }
 
@@ -154,15 +100,23 @@ object OneDrive {
      * Executa a chamada e, em 429, espera o `Retry-After` (teto de 10 s)
      * e tenta UMA vez. Recebe a chamada como lambda para os testes
      * contarem as tentativas sem socket.
+     *
+     * Item 24: a espera é [delay], não `Thread.sleep` — a função é
+     * suspensa e a thread do event loop fica livre durante a espera (o
+     * `sleep` antigo a prendia por até 10 s). Mesma semântica: uma
+     * retentativa, mesmo teto de 10 s.
+     *
+     * Pública (não `internal`) para os testes poderem exercitá-la: o
+     * script de teste compila main e teste separadamente, sem friend path.
      */
-    internal fun comRetry429(executarUmaVez: () -> RespostaHttp): RespostaHttp {
+    suspend fun comRetry429(executarUmaVez: () -> RespostaHttp): RespostaHttp {
         var resposta = executarUmaVez()
         if (resposta.status == 429) {
             val esperarSeg = resposta.cabecalhos.entries
                 .firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
                 ?.value?.firstOrNull()?.toLongOrNull() ?: 1
             val esperarMs = (esperarSeg * 1000).coerceAtMost(MAX_ESPERA_429_MS)
-            if (esperarMs > 0) Thread.sleep(esperarMs)
+            if (esperarMs > 0) delay(esperarMs)
             resposta = executarUmaVez()
         }
         return resposta
@@ -193,10 +147,11 @@ object OneDrive {
         )
     }
 
-    private fun listarJson(
+    private suspend fun listarJson(
         url: String,
         token: String,
-        executor: ExecutorHttp
+        executor: ExecutorHttp,
+        graphBaseUrl: String
     ): List<ArquivoOneDrive> {
         // Segue @odata.nextLink (a lista vem paginada): sem isso, pastas
         // com mais de 100 arquivos escondiam o resto sem aviso. Teto de
@@ -209,8 +164,42 @@ object OneDrive {
             val itens = corpo["value"]?.jsonArray ?: JsonArray(emptyList())
             todos += itens.mapNotNull { it.jsonObject.let(::arquivoDe) }
             proxima = corpo["@odata.nextLink"]?.jsonPrimitive?.contentOrNull
+            // Item 38 — o nextLink é seguido COM o Bearer: antes de
+            // seguir, o host tem que ser o do Graph. Um nextLink para
+            // outro host receberia o token de acesso (vazamento) — a
+            // paginação é RECUSADA com erro claro, em vez de seguir sem
+            // o token: a URL pré-assinada do Graph já é o mecanismo
+            // para hosts externos (ver baixarSeguindoRedirects), e um
+            // nextLink fora do Graph não é um caso legítimo — a
+            // listagem sem o Bearer responderia 401 de qualquer jeito.
+            if (proxima != null && !nextLinkPermitido(proxima, graphBaseUrl)) {
+                throw ErroOneDrive(
+                    502,
+                    "OneDrive devolveu um link de paginação para outro host; paginação recusada."
+                )
+            }
         }
         return todos
+    }
+
+    /**
+     * Item 38 — o `@odata.nextLink` só pode ser seguido quando o host é
+     * o do Graph (a base configurada/injetável — o padrão é
+     * `graph.microsoft.com`). A comparação é só do host (sem o caminho):
+     * o Graph devolve o nextLink com o caminho da próxima página, e o
+     * caminho varia. URL inválida ou host divergente → false (a
+     * paginação é recusada — ver [listarJson]).
+     *
+     * Pública para os testes poderem exercitá-la sem executor falso.
+     */
+    fun nextLinkPermitido(nextLink: String, graphBaseUrl: String): Boolean {
+        return try {
+            val hostLink = URL(nextLink).host.lowercase()
+            val hostBase = URL(graphBaseUrl).host.lowercase()
+            hostLink.isNotBlank() && hostLink == hostBase
+        } catch (e: Exception) {
+            false
+        }
     }
 
     /**
@@ -218,7 +207,7 @@ object OneDrive {
      * raiz) ou busca por nome ([busca] não vazio). Só devolve pastas e
      * arquivos `.xlsx`/`.csv` — o resto não é importável pelo app.
      */
-    fun listarArquivos(
+    suspend fun listarArquivos(
         accessToken: String,
         pastaId: String? = null,
         busca: String? = null,
@@ -238,7 +227,7 @@ object OneDrive {
             pastaId.isNullOrBlank() -> "$graphBaseUrl/me/drive/root/children?\$select=$seletor&\$top=100"
             else -> "$graphBaseUrl/me/drive/items/${URLEncoder.encode(pastaId, "UTF-8")}/children?\$select=$seletor&\$top=100"
         }
-        return listarJson(url, accessToken, executor).filter { item ->
+        return listarJson(url, accessToken, executor, graphBaseUrl).filter { item ->
             item.pasta || item.nome.lowercase().endsWith(".xlsx") || item.nome.lowercase().endsWith(".csv")
         }
     }
@@ -249,8 +238,8 @@ object OneDrive {
      * o token não vazar para outro host. Recebe a busca como lambda para
      * os testes simularem o 302 sem socket.
      */
-    internal fun baixarSeguindoRedirects(
-        buscar: (String, String?) -> RespostaHttp,
+    internal suspend fun baixarSeguindoRedirects(
+        buscar: suspend (String, String?) -> RespostaHttp,
         urlInicial: String,
         token: String
     ): ByteArray {
@@ -279,7 +268,7 @@ object OneDrive {
      * para uma URL pré-assinada; o redirecionamento é seguido sem o
      * `Authorization`. Acima de 2 MB, lança [ArquivoGrandeDemais].
      */
-    fun baixarArquivo(
+    suspend fun baixarArquivo(
         accessToken: String,
         itemId: String,
         executor: ExecutorHttp = ExecutorHttpReal,
@@ -301,7 +290,7 @@ object OneDrive {
      * arquivo com o mesmo nome, é substituído
      * (`@microsoft.graph.conflictBehavior=replace`).
      */
-    fun enviarArquivo(
+    suspend fun enviarArquivo(
         accessToken: String,
         nome: String,
         bytes: ByteArray,

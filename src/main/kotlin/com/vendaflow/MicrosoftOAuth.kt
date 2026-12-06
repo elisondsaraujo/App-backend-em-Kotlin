@@ -26,8 +26,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * `AADSTS70008`/`invalid_grant` e a conexão precisa ser refeita — ver
  * [TokenExpirado].
  *
- * Tudo com java.net.HttpURLConnection, como Google/Apple (OAuth.kt) —
- * nenhuma lib nova. As funções de rede aceitam os clientes injetáveis
+ * Tudo pelo executor HTTP unico (ver Http.kt) — nenhuma lib nova. As funções de rede aceitam os clientes injetáveis
  * ([postForm] e [getComBearer]) e as bases injetáveis ([loginBaseUrl] e
  * [graphBaseUrl]) para os testes apontarem para um servidor local.
  */
