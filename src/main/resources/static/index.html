@@ -860,6 +860,16 @@
     .preview-table th { background: var(--primary-light); color: var(--text-primary); position: sticky; top: 0; }
     .preview-table tr:last-child td { border-bottom: none; }
     .preview-delimitador { font-size: 13px; color: var(--text-secondary); margin-bottom: 4px; }
+    .menu-item:disabled { opacity: 0.5; cursor: default; }
+    .onedrive-busca { display: flex; gap: 8px; margin: 12px 0; }
+    .onedrive-busca input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--glass-bg); color: var(--text-primary); font-size: 15px; }
+    .onedrive-lista { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+    .onedrive-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; background: none; border: none; border-bottom: 1px solid var(--border); color: var(--text-primary); font-size: 15px; text-align: left; cursor: pointer; }
+    .onedrive-item:last-child { border-bottom: none; }
+    .onedrive-item svg { width: 20px; height: 20px; flex-shrink: 0; }
+    .onedrive-item .onedrive-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .onedrive-item .onedrive-tamanho { color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
+    .onedrive-vazio { padding: 16px; text-align: center; color: var(--text-secondary); }
     #import-preview-erros ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); max-height: 110px; overflow-y: auto; }
 
     .toast-container { position: fixed; bottom: calc(var(--tabbar-height) + 108px + env(safe-area-inset-bottom, 0px)); right: 24px; z-index: 80; display: flex; flex-direction: column; gap: 10px; }
@@ -1426,6 +1436,28 @@
     </button>
     <input type="file" id="import-csv-input" accept=".csv,text/csv" hidden />
     <div class="menu-divider" aria-hidden="true"></div>
+    <button class="menu-item" id="btn-onedrive-conectar" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" /></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1" id="onedrive-titulo">Conectar OneDrive</span>
+        <span class="menu-line-2" id="onedrive-status">Vincular sua conta Microsoft</span>
+      </span>
+    </button>
+    <button class="menu-item" id="btn-export-onedrive" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><polyline points="16 6 12 2 8 6" /><line x1="12" y1="2" x2="12" y2="15" /></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Exportar para o OneDrive</span>
+        <span class="menu-line-2">Enviar os registros em .xlsx</span>
+      </span>
+    </button>
+    <button class="menu-item" id="btn-import-onedrive" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Importar do OneDrive</span>
+        <span class="menu-line-2">Escolher um arquivo .xlsx ou .csv</span>
+      </span>
+    </button>
+    <div class="menu-divider" aria-hidden="true"></div>
     <button class="menu-item" id="btn-tema" role="menuitem" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       <span class="menu-lines">
@@ -1483,6 +1515,26 @@
       <div class="modal-actions">
         <button class="btn btn-outline" id="btn-cancel-import-preview" type="button">Cancelar</button>
         <button class="btn btn-primary" id="btn-confirm-import-preview" type="button">Confirmar importação</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Seletor de arquivos do OneDrive para importar: lista as pastas e
+       os arquivos .xlsx/.csv do OneDrive conectado. A importação usa a
+       mesma prévia da importação de CSV. -->
+  <div class="modal-backdrop" id="onedrive-picker-modal">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-label="Importar do OneDrive">
+      <button class="modal-close" id="btn-close-onedrive-picker-modal" type="button" aria-label="Fechar">×</button>
+      <h3>Importar do OneDrive</h3>
+      <p class="preview-delimitador">Escolha um arquivo .xlsx ou .csv do seu OneDrive.</p>
+      <div class="onedrive-busca">
+        <input type="search" id="onedrive-busca" placeholder="Buscar arquivo..." aria-label="Buscar arquivo no OneDrive" />
+        <button class="btn btn-outline" id="btn-onedrive-buscar" type="button">Buscar</button>
+      </div>
+      <div class="onedrive-lista" id="onedrive-lista"></div>
+      <div class="modal-actions">
+        <button class="btn btn-outline" id="btn-onedrive-voltar" type="button">Voltar</button>
+        <button class="btn btn-outline" id="btn-close-onedrive-picker" type="button">Fechar</button>
       </div>
     </div>
   </div>
@@ -1561,7 +1613,11 @@
       if (token) headers["Authorization"] = `Bearer ${token}`;
       const res = await fetch(url, { ...options, headers: { ...headers, ...(options.headers || {}) } });
       if (!res.ok) {
-        if (res.status === 401 && !url.startsWith("/api/auth")) {
+        // O 401 desloga por padrão — mas nem todo 401 é sessão inválida:
+        // as rotas do OneDrive devolvem 401 quando não há conexão (ou
+        // ela expirou). Com naoDeslogar, o erro só é lançado e quem
+        // chamou decide (ver chamarOneDrive).
+        if (res.status === 401 && !url.startsWith("/api/auth") && !options.naoDeslogar) {
           clearToken();
           mostrarLogin();
         }
@@ -2232,13 +2288,17 @@
     function fecharPreviaImportacao() {
       document.getElementById("import-preview-modal").classList.remove("open");
       arquivoImportacao = null;
+      itemIdImportacaoOneDrive = null;
+      nomeImportacaoOneDrive = "";
     }
 
     function mostrarPreviaImportacao(data) {
       document.getElementById("import-preview-resumo").textContent =
         `${data.totalLinhas} linha(s) no arquivo: ${data.validas} válida(s), ${data.invalidas} com erro.`;
       document.getElementById("import-preview-delimitador").textContent =
-        `Delimitador detectado: ${nomeDelimitador(data.delimitador)}`;
+        data.formato === "xlsx"
+          ? `Formato: Excel (.xlsx)${data.nomeArquivo ? ` — ${data.nomeArquivo}` : ""}`
+          : `Delimitador detectado: ${nomeDelimitador(data.delimitador)}`;
       document.getElementById("import-preview-head").innerHTML =
         `<tr>${data.colunas.map((c) => `<th>${escapeHTML(c)}</th>`).join("")}</tr>`;
       document.getElementById("import-preview-body").innerHTML =
@@ -2288,7 +2348,39 @@
       if (e.target === e.currentTarget) fecharPreviaImportacao();
     });
 
+    // Toast + bloco de erros + recarrega, depois de qualquer importação.
+    async function finalizarImportacao(data) {
+      const importados = data.importados || 0;
+      const ignorados = data.ignorados || 0;
+      if (importados > 0 && ignorados === 0) {
+        showToast(`${importados} registro(s) importado(s)!`);
+      } else if (importados > 0) {
+        showToast(`${importados} importado(s), ${ignorados} com erro.`, true);
+      } else {
+        showToast("Nenhum registro importado.", true);
+      }
+      mostrarErrosImportacao(data.erros || [], ignorados);
+      await loadRecords();
+      await loadDashboard();
+    }
+
     document.getElementById("btn-confirm-import-preview").addEventListener("click", async () => {
+      // Importação do OneDrive: o arquivo já está lá; só falta confirmar.
+      if (itemIdImportacaoOneDrive) {
+        const itemId = itemIdImportacaoOneDrive;
+        const nome = nomeImportacaoOneDrive;
+        fecharPreviaImportacao();
+        try {
+          const data = await chamarOneDrive("/api/importar-onedrive", {
+            method: "POST",
+            body: JSON.stringify({ itemId, nome })
+          });
+          await finalizarImportacao(data);
+        } catch (err) {
+          showToast(err.message, true);
+        }
+        return;
+      }
       if (!arquivoImportacao) return;
       const arquivo = arquivoImportacao;
       fecharPreviaImportacao();
@@ -2307,18 +2399,7 @@
         let data = null;
         try { data = await res.json(); } catch {}
         if (!res.ok) throw new Error(data && data.erro ? data.erro : "Falha ao importar CSV.");
-        const importados = data.importados || 0;
-        const ignorados = data.ignorados || 0;
-        if (importados > 0 && ignorados === 0) {
-          showToast(`${importados} registro(s) importado(s)!`);
-        } else if (importados > 0) {
-          showToast(`${importados} importado(s), ${ignorados} com erro.`, true);
-        } else {
-          showToast("Nenhum registro importado.", true);
-        }
-        mostrarErrosImportacao(data.erros || [], ignorados);
-        await loadRecords();
-        await loadDashboard();
+        await finalizarImportacao(data);
       } catch (err) {
         showToast(err.message, true);
       }
@@ -2341,6 +2422,195 @@
     document.getElementById("btn-close-import-errors").addEventListener("click", () => {
       document.getElementById("import-errors").style.display = "none";
     });
+
+    // ------------------------- OneDrive (Microsoft Graph) -------------------------
+    // Conexão de arquivos (não é login): o usuário vincula o OneDrive
+    // dele à conta Vendi. Sem configuração no servidor (config.microsoft
+    // false), os itens ficam desabilitados com "em breve".
+    let onedrivePastaAtual = null; // id da pasta aberta no seletor (null = raiz)
+    let onedriveHistorico = []; // pilha de pastas para o botão Voltar
+    let itemIdImportacaoOneDrive = null;
+    let nomeImportacaoOneDrive = "";
+
+    // apiFetch desloga no 401 — mas o 401 do OneDrive significa "sem
+    // conexão" (ou "conexão expirada"), não "sessão Vendi inválida".
+    // Esta versão não desloga: só desloga quando a mensagem é a da
+    // sessão Vendi ("Faça login para continuar.").
+    async function chamarOneDrive(url, options = {}) {
+      try {
+        return await apiFetch(url, { ...options, naoDeslogar: true });
+      } catch (err) {
+        if (err.status === 401 && err.message === "Faça login para continuar.") {
+          clearToken();
+          mostrarLogin();
+        }
+        throw err;
+      }
+    }
+
+    function formatarTamanho(bytes) {
+      if (bytes == null) return "";
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    async function carregarStatusOneDrive() {
+      const conectarBtn = document.getElementById("btn-onedrive-conectar");
+      const exportarBtn = document.getElementById("btn-export-onedrive");
+      const importarBtn = document.getElementById("btn-import-onedrive");
+      const titulo = document.getElementById("onedrive-titulo");
+      const statusEl = document.getElementById("onedrive-status");
+      try {
+        const cfg = await obterAuthConfig();
+        if (!cfg || !cfg.microsoft) {
+          conectarBtn.disabled = true;
+          exportarBtn.disabled = true;
+          importarBtn.disabled = true;
+          titulo.textContent = "OneDrive (em breve)";
+          statusEl.textContent = "Configure no servidor (ver README).";
+          conectarBtn.title = "Configure MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET e MICROSOFT_TOKEN_KEY no servidor (ver README).";
+          return;
+        }
+        conectarBtn.disabled = false;
+        const status = await chamarOneDrive("/api/microsoft/status");
+        if (status.conectado) {
+          titulo.textContent = "OneDrive conectado";
+          statusEl.textContent = status.emailMicrosoft ? `Conectado como ${status.emailMicrosoft}` : "Conectado";
+          exportarBtn.disabled = false;
+          importarBtn.disabled = false;
+        } else {
+          titulo.textContent = "Conectar OneDrive";
+          statusEl.textContent = "Vincular sua conta Microsoft";
+          exportarBtn.disabled = true;
+          importarBtn.disabled = true;
+        }
+      } catch (e) {
+        // Sem status, os botões ficam como estão (o clique confere de novo).
+      }
+    }
+
+    document.getElementById("btn-onedrive-conectar").addEventListener("click", async () => {
+      try {
+        const cfg = await obterAuthConfig();
+        if (!cfg || !cfg.microsoft) {
+          showToast("OneDrive em breve.");
+          return;
+        }
+        const status = await chamarOneDrive("/api/microsoft/status");
+        if (status.conectado) {
+          // Já conectado: o clique desconecta (não é destrutivo).
+          await chamarOneDrive("/api/microsoft/desconectar", { method: "POST" });
+          showToast("OneDrive desconectado.");
+          await carregarStatusOneDrive();
+          return;
+        }
+        const data = await chamarOneDrive("/api/auth/microsoft");
+        window.location.href = data.url;
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    document.getElementById("btn-export-onedrive").addEventListener("click", async () => {
+      try {
+        const data = await chamarOneDrive("/api/exportar-onedrive", { method: "POST" });
+        showToast(`Exportado para o OneDrive: ${data.nome}`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    // Seletor de arquivos do OneDrive para importar.
+    function fecharPickerOneDrive() {
+      document.getElementById("onedrive-picker-modal").classList.remove("open");
+    }
+
+    function mostrarArquivosOneDrive(arquivos) {
+      const lista = document.getElementById("onedrive-lista");
+      if (!arquivos || arquivos.length === 0) {
+        lista.innerHTML = `<div class="onedrive-vazio">Nenhum arquivo .xlsx ou .csv aqui.</div>`;
+        return;
+      }
+      lista.innerHTML = arquivos.map((a) => {
+        const icone = a.pasta
+          ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`
+          : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+        return `<button class="onedrive-item" type="button" data-id="${escapeHTML(a.id)}" data-nome="${escapeHTML(a.nome)}" data-pasta="${a.pasta ? "1" : ""}">${icone}<span class="onedrive-nome">${escapeHTML(a.nome)}</span><span class="onedrive-tamanho">${a.pasta ? "Pasta" : formatarTamanho(a.tamanho)}</span></button>`;
+      }).join("");
+      lista.querySelectorAll(".onedrive-item").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (btn.dataset.pasta) {
+            onedriveHistorico.push(onedrivePastaAtual);
+            await carregarArquivosOneDrive(btn.dataset.id, "");
+            return;
+          }
+          await previaImportacaoOneDrive(btn.dataset.id, btn.dataset.nome);
+        });
+      });
+    }
+
+    async function carregarArquivosOneDrive(pastaId, busca) {
+      const lista = document.getElementById("onedrive-lista");
+      lista.innerHTML = `<div class="onedrive-vazio">Carregando...</div>`;
+      try {
+        const params = new URLSearchParams();
+        if (pastaId) params.set("pasta", pastaId);
+        if (busca) params.set("q", busca);
+        const query = params.toString();
+        const arquivos = await chamarOneDrive(`/api/onedrive/arquivos${query ? `?${query}` : ""}`);
+        onedrivePastaAtual = pastaId || null;
+        mostrarArquivosOneDrive(arquivos);
+      } catch (err) {
+        lista.innerHTML = "";
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById("btn-import-onedrive").addEventListener("click", async () => {
+      onedriveHistorico = [];
+      document.getElementById("onedrive-busca").value = "";
+      document.getElementById("onedrive-picker-modal").classList.add("open");
+      await carregarArquivosOneDrive(null, "");
+    });
+
+    document.getElementById("btn-onedrive-buscar").addEventListener("click", async () => {
+      const termo = document.getElementById("onedrive-busca").value.trim();
+      onedriveHistorico = [];
+      await carregarArquivosOneDrive(null, termo);
+    });
+    document.getElementById("onedrive-busca").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("btn-onedrive-buscar").click();
+      }
+    });
+
+    document.getElementById("btn-onedrive-voltar").addEventListener("click", async () => {
+      const anterior = onedriveHistorico.pop();
+      await carregarArquivosOneDrive(anterior || null, "");
+    });
+    document.getElementById("btn-close-onedrive-picker").addEventListener("click", fecharPickerOneDrive);
+    document.getElementById("btn-close-onedrive-picker-modal").addEventListener("click", fecharPickerOneDrive);
+    document.getElementById("onedrive-picker-modal").addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) fecharPickerOneDrive();
+    });
+
+    async function previaImportacaoOneDrive(itemId, nome) {
+      try {
+        const data = await chamarOneDrive("/api/onedrive/preview", {
+          method: "POST",
+          body: JSON.stringify({ itemId, nome })
+        });
+        fecharPickerOneDrive();
+        itemIdImportacaoOneDrive = data.itemId || itemId;
+        nomeImportacaoOneDrive = nome;
+        arquivoImportacao = null;
+        mostrarPreviaImportacao(data);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
 
     document.getElementById("field-telefone").addEventListener("input", (e) => {
       e.target.value = maskPhone(e.target.value);
@@ -2448,6 +2718,9 @@
     document.getElementById("btn-export-csv").addEventListener("click", closeMenu);
     document.getElementById("btn-import-csv").addEventListener("click", closeMenu);
     document.getElementById("btn-export-xlsx").addEventListener("click", closeMenu);
+    document.getElementById("btn-onedrive-conectar").addEventListener("click", closeMenu);
+    document.getElementById("btn-export-onedrive").addEventListener("click", closeMenu);
+    document.getElementById("btn-import-onedrive").addEventListener("click", closeMenu);
 
     // ---------------- Modo claro / escuro ----------------
     // A escolha fica em localStorage (vendi-tema: claro|escuro); sem nada
@@ -2513,6 +2786,7 @@
       } catch (e) {
         document.getElementById("auth-user-email").textContent = "Encerrar a sessão atual";
       }
+      await carregarStatusOneDrive();
       switchView("dashboard");
     }
 
@@ -2731,6 +3005,19 @@
       try {
         await apiFetch("/api/auth/eu");
         await mostrarApp();
+        // Retorno do callback do OneDrive (#microsoft=conectado/erro):
+        // mostra o resultado e recarrega o status do menu.
+        const msMatch = hash.match(/[#&]microsoft=([^&]+)/);
+        if (msMatch) {
+          const ms = decodeURIComponent(msMatch[1]);
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+          if (ms === "conectado") {
+            showToast("OneDrive conectado!");
+            await carregarStatusOneDrive();
+          } else if (ms === "erro") {
+            showToast("Não foi possível conectar o OneDrive. Tente novamente.", true);
+          }
+        }
       } catch (e) {
         clearToken();
         mostrarLogin();

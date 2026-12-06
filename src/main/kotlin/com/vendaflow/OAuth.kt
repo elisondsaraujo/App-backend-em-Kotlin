@@ -246,13 +246,20 @@ object AppleOAuth {
 
 /** Estados anti-CSRF do OAuth (em memória, 10 min). */
 object OAuthState {
-    private data class Entrada(val expiraEmMs: Long)
+    private data class Entrada(val expiraEmMs: Long, val usuarioId: Long? = null)
     private val estados = java.util.concurrent.ConcurrentHashMap<String, Entrada>()
 
-    fun gerar(): String {
+    /**
+     * Gera um state. O [usuarioId] é opcional e só é usado pela conexão
+     * do OneDrive: o callback da Microsoft é um fluxo de navegador sem
+     * Bearer, então o state guarda qual usuário Vendi iniciou a conexão
+     * (o login Google/Apple não precisa — o callback cria a sessão pela
+     * identidade do provedor).
+     */
+    fun gerar(usuarioId: Long? = null): String {
         expurgarExpirados()
         val state = Tokens.gerar()
-        estados[state] = Entrada(System.currentTimeMillis() + 10 * 60 * 1000)
+        estados[state] = Entrada(System.currentTimeMillis() + 10 * 60 * 1000, usuarioId)
         return state
     }
 
@@ -261,6 +268,19 @@ object OAuthState {
         if (state.isNullOrBlank()) return false
         val entrada = estados.remove(state) ?: return false
         return entrada.expiraEmMs > System.currentTimeMillis()
+    }
+
+    /**
+     * Consome o state e devolve o [usuarioId] guardado nele. Retorna null
+     * quando o state não existe, expirou, ou foi gerado sem usuário
+     * (login Google/Apple) — nos dois últimos casos o callback não tem
+     * como vincular a conexão e responde 400.
+     */
+    fun consumirComUsuario(state: String?): Long? {
+        if (state.isNullOrBlank()) return null
+        val entrada = estados.remove(state) ?: return null
+        if (entrada.expiraEmMs <= System.currentTimeMillis()) return null
+        return entrada.usuarioId
     }
 
     /**

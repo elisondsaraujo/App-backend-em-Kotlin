@@ -46,12 +46,39 @@ data class UsuarioPublico(
 data class SessaoResposta(val token: String, val usuario: UsuarioPublico)
 
 @Serializable
-data class AuthConfig(val google: Boolean, val apple: Boolean, val email: Boolean)
+data class AuthConfig(val google: Boolean, val apple: Boolean, val email: Boolean, val microsoft: Boolean)
 
 /** Resposta de registrar/reenviar (o kotlinx-serialization não aceita
  *  Map com valores de tipos diferentes). */
 @Serializable
 data class MensagemResposta(val ok: Boolean, val mensagem: String, val emailEnviado: Boolean = false)
+
+/** Resposta de GET /api/microsoft/status. */
+@Serializable
+data class MicrosoftStatusResposta(val conectado: Boolean, val emailMicrosoft: String? = null)
+
+/** Resposta de GET /api/auth/microsoft: a URL de autorização da Microsoft. */
+@Serializable
+data class UrlAutorizacaoResposta(val url: String)
+
+/** Resposta de POST /api/exportar-onedrive. */
+@Serializable
+data class ExportarOneDriveResposta(val nome: String, val webUrl: String?, val tamanho: Long?)
+
+/** Um arquivo ou pasta do OneDrive (GET /api/onedrive/arquivos). */
+@Serializable
+data class ArquivoOneDriveResposta(
+    val id: String,
+    val nome: String,
+    val tamanho: Long?,
+    val pasta: Boolean,
+    val modificadoEm: String?,
+    val webUrl: String?
+)
+
+/** Corpo de POST /api/onedrive/preview e POST /api/importar-onedrive. */
+@Serializable
+data class ImportarOneDriveRequest(val itemId: String, val nome: String = "")
 
 fun main() {
     Database.init()
@@ -333,7 +360,8 @@ fun Application.configureApp() {
                             google = env("GOOGLE_CLIENT_ID") != null && env("GOOGLE_CLIENT_SECRET") != null,
                             apple = env("APPLE_CLIENT_ID") != null && env("APPLE_TEAM_ID") != null &&
                                 env("APPLE_KEY_ID") != null && env("APPLE_PRIVATE_KEY") != null,
-                            email = EnvioEmail.configurado()
+                            email = EnvioEmail.configurado(),
+                            microsoft = microsoftConfigurado()
                         )
                     )
                 }
@@ -719,6 +747,81 @@ fun Application.configureApp() {
                         )
                     }
                 }
+
+                // ------------------- Conectar o OneDrive (Microsoft) -------------------
+                // NÃO é login: o usuário já está logado no Vendi e vincula
+                // o OneDrive dele. Por isso a rota exige Bearer e devolve
+                // a URL de autorização como JSON (o frontend navega para
+                // ela) — um redirect direto não carregaria o token. O
+                // state guarda qual usuário Vendi iniciou a conexão (o
+                // callback é um fluxo de navegador, sem Bearer).
+                get("/microsoft") {
+                    val usuarioId = call.exigirAuth() ?: return@get
+                    if (!microsoftConfigurado()) {
+                        call.respond(
+                            HttpStatusCode.NotImplemented,
+                            ErroResposta("OneDrive não configurado. Defina MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET e MICROSOFT_TOKEN_KEY (ver README).")
+                        )
+                        return@get
+                    }
+                    val state = OAuthState.gerar(usuarioId)
+                    call.respond(
+                        UrlAutorizacaoResposta(
+                            MicrosoftOAuth.urlAutorizacao(
+                                env("MICROSOFT_CLIENT_ID")!!,
+                                microsoftRedirectUri(),
+                                state
+                            )
+                        )
+                    )
+                }
+
+                get("/microsoft/callback") {
+                    val code = call.request.queryParameters["code"]
+                    val state = call.request.queryParameters["state"]
+                    val erro = call.request.queryParameters["error"]
+                    if (erro != null) {
+                        call.respondRedirect("/#microsoft=erro")
+                        return@get
+                    }
+                    val usuarioId = OAuthState.consumirComUsuario(state)
+                    if (code.isNullOrBlank() || usuarioId == null) {
+                        // Fluxo de navegador: volta para o app com o erro
+                        // no hash, em vez de mostrar um JSON cru (o mesmo
+                        // padrão dos outros erros deste callback).
+                        call.respondRedirect("/#microsoft=erro")
+                        return@get
+                    }
+                    if (!microsoftConfigurado()) {
+                        call.respond(
+                            HttpStatusCode.NotImplemented,
+                            ErroResposta("OneDrive não configurado. Defina MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET e MICROSOFT_TOKEN_KEY (ver README).")
+                        )
+                        return@get
+                    }
+                    try {
+                        val clientId = env("MICROSOFT_CLIENT_ID")!!
+                        val clientSecret = env("MICROSOFT_CLIENT_SECRET")!!
+                        val tokens = MicrosoftOAuth.trocarCodigo(
+                            clientId, clientSecret, code, microsoftRedirectUri()
+                        )
+                        val refresh = tokens.refreshToken
+                            ?: throw RuntimeException("Microsoft não devolveu refresh_token (falta o scope offline_access).")
+                        val perfil = MicrosoftOAuth.buscarPerfil(tokens.accessToken)
+                        val chave = env("MICROSOFT_TOKEN_KEY")!!
+                        Database.salvarConexaoMicrosoft(
+                            usuarioId,
+                            perfil.id,
+                            perfil.email ?: "",
+                            Criptografia.criptografar(refresh, chave),
+                            System.currentTimeMillis() + tokens.expiraEmSegundos * 1000
+                        )
+                        call.respondRedirect("/#microsoft=conectado")
+                    } catch (e: Exception) {
+                        call.application.environment.log.error("Falha no callback da Microsoft", e)
+                        call.respondRedirect("/#microsoft=erro")
+                    }
+                }
             }
 
             // ------------------------- Rotas protegidas -------------------------
@@ -862,6 +965,186 @@ fun Application.configureApp() {
                     call.respond(status, ErroResposta(e.message ?: "Arquivo CSV inválido."))
                 }
             }
+
+            // ------------------------- OneDrive (Microsoft Graph) -------------------------
+            // Conexão de arquivos do usuário logado (não é login). Sem
+            // conexão, 401 pedindo para conectar; refresh expirado, 401
+            // pedindo reconexão (e a conexão morta é apagada); falha no
+            // Graph, 502.
+            get("/microsoft/status") {
+                val usuarioId = call.exigirAuth() ?: return@get
+                val conexao = Database.buscarConexaoMicrosoft(usuarioId)
+                call.respond(
+                    MicrosoftStatusResposta(
+                        conectado = conexao != null,
+                        emailMicrosoft = conexao?.emailMicrosoft?.takeIf { it.isNotBlank() }
+                    )
+                )
+            }
+
+            post("/microsoft/desconectar") {
+                val usuarioId = call.exigirAuth() ?: return@post
+                Database.removerConexaoMicrosoft(usuarioId)
+                call.respond(HttpStatusCode.OK, MensagemResposta(ok = true, mensagem = "OneDrive desconectado."))
+            }
+
+            /**
+             * Exporta os registros do usuário para o OneDrive como .xlsx
+             * (o mesmo arquivo de GET /api/exportar-xlsx), na pasta
+             * `Vendi` com o nome `registros-AAAA-MM-DD.xlsx`. Se já
+             * existir um arquivo com o mesmo nome, é substituído.
+             * Responde `{nome, webUrl, tamanho}`.
+             */
+            post("/exportar-onedrive") {
+                val usuarioId = call.exigirAuth() ?: return@post
+                val accessToken = call.accessTokenOneDrive(usuarioId) ?: return@post
+                try {
+                    val bytes = Database.exportarXlsxBytes(usuarioId)
+                    val nome = "registros-${LocalDate.now()}.xlsx"
+                    val resultado = OneDrive.enviarArquivo(
+                        accessToken,
+                        nome,
+                        bytes,
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    )
+                    call.respond(
+                        ExportarOneDriveResposta(
+                            nome = resultado.nome,
+                            webUrl = resultado.webUrl,
+                            tamanho = resultado.tamanho
+                        )
+                    )
+                } catch (e: OneDrive.ErroOneDrive) {
+                    call.application.environment.log.warn("Falha ao exportar para o OneDrive: ${e.message}")
+                    call.respond(
+                        HttpStatusCode.BadGateway,
+                        ErroResposta("Não foi possível enviar o arquivo para o OneDrive. Tente novamente.")
+                    )
+                }
+            }
+
+            /**
+             * Lista os arquivos do OneDrive para o seletor de importação:
+             * pastas e arquivos `.xlsx`/`.csv` da raiz (ou da pasta
+             * `?pasta=<id>`), ou busca por nome (`?q=...`). Devolve
+             * `[{id, nome, tamanho, pasta, modificadoEm, webUrl}]`.
+             */
+            get("/onedrive/arquivos") {
+                val usuarioId = call.exigirAuth() ?: return@get
+                val accessToken = call.accessTokenOneDrive(usuarioId) ?: return@get
+                try {
+                    val arquivos = OneDrive.listarArquivos(
+                        accessToken,
+                        pastaId = call.request.queryParameters["pasta"],
+                        busca = call.request.queryParameters["q"]
+                    )
+                    call.respond(
+                        arquivos.map {
+                            ArquivoOneDriveResposta(
+                                it.id, it.nome, it.tamanho, it.pasta, it.modificadoEm, it.webUrl
+                            )
+                        }
+                    )
+                } catch (e: OneDrive.ErroOneDrive) {
+                    // Pasta inexistente (o id veio do seletor): erro do
+                    // cliente, não falha do servidor.
+                    if (e.status == 404) {
+                        call.respond(HttpStatusCode.BadRequest, ErroResposta("Pasta não encontrada no OneDrive."))
+                        return@get
+                    }
+                    call.application.environment.log.warn("Falha ao listar o OneDrive: ${e.message}")
+                    call.respond(
+                        HttpStatusCode.BadGateway,
+                        ErroResposta("Não foi possível listar os arquivos do OneDrive. Tente novamente.")
+                    )
+                }
+            }
+
+            /**
+             * Prévia da importação de um arquivo do OneDrive: baixa o
+             * arquivo (teto de 2 MB) e analisa como a importação faria
+             * (mesma validação do CSV / do .xlsx), sem importar nada.
+             * O corpo é `{itemId, nome}`; a resposta é a mesma da prévia
+             * de CSV, com `formato`, `nomeArquivo` e `itemId`.
+             */
+            post("/onedrive/preview") {
+                val usuarioId = call.exigirAuth() ?: return@post
+                val req = call.receive<ImportarOneDriveRequest>()
+                val formato = formatoArquivoOneDrive(req.nome)
+                if (req.itemId.isBlank() || formato == null) {
+                    call.respond(
+                        HttpStatusCode.BadRequest,
+                        ErroResposta("Escolha um arquivo .xlsx ou .csv do OneDrive.")
+                    )
+                    return@post
+                }
+                val accessToken = call.accessTokenOneDrive(usuarioId) ?: return@post
+                try {
+                    val bytes = OneDrive.baixarArquivo(accessToken, req.itemId)
+                    val previa = when (formato) {
+                        FormatoOneDrive.CSV -> Database.preverImportacaoCsvBytes(bytes, usuarioId)
+                            .copy(nomeArquivo = req.nome, itemId = req.itemId)
+                        FormatoOneDrive.XLSX -> Database.preverImportacaoXlsxBytes(bytes, usuarioId, req.nome, req.itemId)
+                    }
+                    call.respond(previa)
+                } catch (e: OneDrive.ArquivoGrandeDemais) {
+                    call.respond(
+                        HttpStatusCode.PayloadTooLarge,
+                        ErroResposta(e.message ?: "O arquivo é muito grande (máximo 2 MB).")
+                    )
+                } catch (e: Database.CsvImportInvalido) {
+                    val status = if (e.httpStatus == 413) HttpStatusCode.PayloadTooLarge else HttpStatusCode.BadRequest
+                    call.respond(status, ErroResposta(e.message ?: "Arquivo inválido."))
+                } catch (e: OneDrive.ErroOneDrive) {
+                    call.application.environment.log.warn("Falha ao baixar do OneDrive: ${e.message}")
+                    call.respond(
+                        HttpStatusCode.BadGateway,
+                        ErroResposta("Não foi possível baixar o arquivo do OneDrive. Tente novamente.")
+                    )
+                }
+            }
+
+            /**
+             * Importa os registros de um arquivo do OneDrive: baixa o
+             * arquivo (teto de 2 MB) e importa com o mesmo pipeline da
+             * importação de CSV / .xlsx (mesma validação, mesmas regras
+             * de duplicata, mesma transação). O corpo é `{itemId, nome}`.
+             */
+            post("/importar-onedrive") {
+                val usuarioId = call.exigirAuth() ?: return@post
+                val req = call.receive<ImportarOneDriveRequest>()
+                val formato = formatoArquivoOneDrive(req.nome)
+                if (req.itemId.isBlank() || formato == null) {
+                    call.respond(
+                        HttpStatusCode.BadRequest,
+                        ErroResposta("Escolha um arquivo .xlsx ou .csv do OneDrive.")
+                    )
+                    return@post
+                }
+                val accessToken = call.accessTokenOneDrive(usuarioId) ?: return@post
+                try {
+                    val bytes = OneDrive.baixarArquivo(accessToken, req.itemId)
+                    val resultado = when (formato) {
+                        FormatoOneDrive.CSV -> Database.importarCsvBytes(bytes, usuarioId)
+                        FormatoOneDrive.XLSX -> Database.importarXlsxBytes(bytes, usuarioId)
+                    }
+                    call.respond(resultado)
+                } catch (e: OneDrive.ArquivoGrandeDemais) {
+                    call.respond(
+                        HttpStatusCode.PayloadTooLarge,
+                        ErroResposta(e.message ?: "O arquivo é muito grande (máximo 2 MB).")
+                    )
+                } catch (e: Database.CsvImportInvalido) {
+                    val status = if (e.httpStatus == 413) HttpStatusCode.PayloadTooLarge else HttpStatusCode.BadRequest
+                    call.respond(status, ErroResposta(e.message ?: "Arquivo inválido."))
+                } catch (e: OneDrive.ErroOneDrive) {
+                    call.application.environment.log.warn("Falha ao baixar do OneDrive: ${e.message}")
+                    call.respond(
+                        HttpStatusCode.BadGateway,
+                        ErroResposta("Não foi possível baixar o arquivo do OneDrive. Tente novamente.")
+                    )
+                }
+            }
         }
     }
 }
@@ -869,3 +1152,106 @@ fun Application.configureApp() {
 private fun appleConfigurado(): Boolean =
     env("APPLE_CLIENT_ID") != null && env("APPLE_TEAM_ID") != null &&
         env("APPLE_KEY_ID") != null && env("APPLE_PRIVATE_KEY") != null
+
+/** OneDrive configurado: client id + secret + chave do refresh token. */
+private fun microsoftConfigurado(): Boolean =
+    env("MICROSOFT_CLIENT_ID") != null && env("MICROSOFT_CLIENT_SECRET") != null &&
+        env("MICROSOFT_TOKEN_KEY") != null
+
+private fun microsoftRedirectUri(): String = "${baseUrl()}/api/auth/microsoft/callback"
+
+/** A renovação do refresh precisa ser atômica: sem o lock, duas
+ *  requisições concorrentes renovariam com o MESMO refresh — a segunda
+ *  receberia invalid_grant (o token já foi rotacionado) e a conexão
+ *  seria apagada como "expirada", mesmo tendo acabado de ser usada
+ *  (duplo clique, duas abas). O lock é global porque a renovação é
+ *  rara e rápida (uma chamada HTTPS). */
+private val travaRefreshMicrosoft = Any()
+
+/** Configuração do OneDrive removida depois da conexão (ou nunca definida). */
+private class MicrosoftNaoConfigurado :
+    RuntimeException("OneDrive não configurado. Defina MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET e MICROSOFT_TOKEN_KEY (ver README).")
+
+/**
+ * Troca o refresh token guardado pela conexão do usuário por um access
+ * token novo. Devolve null quando não há conexão. O refresh rotaciona a
+ * cada uso e o novo é salvo criptografado.
+ *
+ * A conexão é lida do banco DENTRO do lock: quem espera o lock relê o
+ * refresh já rotacionado, em vez de renovar com o instantâneo antigo
+ * (que a Microsoft já invalidou). Lança [MicrosoftOAuth.TokenExpirado]
+ * quando o refresh morreu (90 dias sem uso, senha trocada, acesso
+ * revogado ou chave trocada), [MicrosoftNaoConfigurado] quando as
+ * variáveis sumiram e [OneDrive.ErroOneDrive] quando a renovação falha
+ * por rede ou erro do provedor.
+ */
+private fun obterAccessTokenMicrosoft(usuarioId: Long): String? {
+    synchronized(travaRefreshMicrosoft) {
+        val conexao = Database.buscarConexaoMicrosoft(usuarioId) ?: return null
+        val clientId = env("MICROSOFT_CLIENT_ID") ?: throw MicrosoftNaoConfigurado()
+        val clientSecret = env("MICROSOFT_CLIENT_SECRET") ?: throw MicrosoftNaoConfigurado()
+        val chave = env("MICROSOFT_TOKEN_KEY") ?: throw MicrosoftNaoConfigurado()
+        val refresh = try {
+            Criptografia.descriptografar(conexao.refreshTokenCriptografado, chave)
+        } catch (e: IllegalArgumentException) {
+            // Chave trocada ou dado inválido: a conexão não serve mais.
+            throw MicrosoftOAuth.TokenExpirado()
+        }
+        val tokens = try {
+            MicrosoftOAuth.renovarRefreshToken(clientId, clientSecret, refresh)
+        } catch (e: MicrosoftOAuth.TokenExpirado) {
+            throw e
+        } catch (e: RuntimeException) {
+            throw OneDrive.ErroOneDrive(502, "Não foi possível renovar a conexão com o OneDrive: ${e.message}")
+        }
+        val novoRefresh = tokens.refreshToken ?: refresh
+        Database.atualizarRefreshMicrosoft(
+            usuarioId,
+            Criptografia.criptografar(novoRefresh, chave),
+            System.currentTimeMillis() + tokens.expiraEmSegundos * 1000
+        )
+        return tokens.accessToken
+    }
+}
+
+/**
+ * Resolve o access token do OneDrive do usuário: exige a conexão e
+ * renova o refresh. Responde o erro e retorna null quando não há
+ * conexão (401), o refresh morreu (401 + apaga a conexão morta), a
+ * renovação falhou por rede/provedor (502) ou a configuração sumiu
+ * (501) — nunca 500 genérico.
+ */
+private suspend fun ApplicationCall.accessTokenOneDrive(usuarioId: Long): String? {
+    return try {
+        obterAccessTokenMicrosoft(usuarioId) ?: run {
+            respond(HttpStatusCode.Unauthorized, ErroResposta("Conecte o OneDrive para continuar."))
+            null
+        }
+    } catch (e: MicrosoftOAuth.TokenExpirado) {
+        Database.removerConexaoMicrosoft(usuarioId)
+        respond(
+            HttpStatusCode.Unauthorized,
+            ErroResposta("A conexão com o OneDrive expirou. Conecte o OneDrive novamente.")
+        )
+        null
+    } catch (e: MicrosoftNaoConfigurado) {
+        respond(HttpStatusCode.NotImplemented, ErroResposta(e.message ?: "OneDrive não configurado."))
+        null
+    } catch (e: OneDrive.ErroOneDrive) {
+        application.environment.log.warn("Falha ao renovar a conexão com o OneDrive: ${e.message}")
+        respond(
+            HttpStatusCode.BadGateway,
+            ErroResposta("Não foi possível renovar a conexão com o OneDrive. Tente novamente.")
+        )
+        null
+    }
+}
+
+/** Formato de um arquivo do OneDrive pelo nome (para escolher o pipeline de importação). */
+private enum class FormatoOneDrive { CSV, XLSX }
+
+private fun formatoArquivoOneDrive(nome: String): FormatoOneDrive? = when {
+    nome.lowercase().endsWith(".csv") -> FormatoOneDrive.CSV
+    nome.lowercase().endsWith(".xlsx") -> FormatoOneDrive.XLSX
+    else -> null
+}
