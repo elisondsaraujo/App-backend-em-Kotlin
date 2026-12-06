@@ -861,6 +861,9 @@
     .preview-table tr:last-child td { border-bottom: none; }
     .preview-delimitador { font-size: 13px; color: var(--text-secondary); margin-bottom: 4px; }
     .menu-item:disabled { opacity: 0.5; cursor: default; }
+    /* Item 36 (LGPD): o item de excluir a conta usa o vermelho de perigo
+       para não ser confundido com uma ação comum do menu. */
+    .menu-item.perigo .menu-line-1, .menu-item.perigo svg { color: var(--danger-text); }
     .onedrive-busca { display: flex; gap: 8px; margin: 12px 0; }
     .onedrive-busca input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--glass-bg); color: var(--text-primary); font-size: 15px; }
     .onedrive-lista { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
@@ -1121,6 +1124,11 @@
           <button type="submit" class="btn auth-submit" id="btn-auth-submit" aria-label="Entrar" title="Entrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
         </div>
       </form>
+      <!-- Recuperação de senha: só no modo Entrar (no Criar conta não
+           faz sentido — quem está criando a conta ainda não tem senha). -->
+      <div class="verify-actions">
+        <button class="auth-link" id="btn-esqueci-senha" type="button">Esqueci minha senha</button>
+      </div>
       <!-- Controle segmentado em pill de vidro (foto 2): Entrar | Criar conta. -->
       <div class="auth-segmented" role="tablist" aria-label="Entrar ou criar conta">
         <button class="auth-seg active" id="seg-login" type="button" role="tab" aria-selected="true">Entrar</button>
@@ -1144,6 +1152,49 @@
       <div class="verify-actions">
         <button class="auth-link" id="btn-verify-resend" type="button">Reenviar código</button>
         <button class="auth-link" id="btn-verify-voltar" type="button">Voltar para o login</button>
+      </div>
+    </div>
+
+    <!-- Esqueci a senha: pede o e-mail e envia o código de redefinição.
+         A resposta é sempre genérica (não revela se a conta existe). -->
+    <div class="card auth-card" id="esqueci-screen" style="display: none;">
+      <div class="auth-title">Esqueci minha senha</div>
+      <p class="auth-subtitle">Informe o e-mail da conta. Se a conta existir, enviamos um código de 6 dígitos para redefinir a senha.</p>
+      <div class="auth-error" id="esqueci-erro" role="alert"></div>
+      <form id="esqueci-form">
+        <div class="form-group full">
+          <label for="esqueci-email">E-mail *</label>
+          <input type="email" id="esqueci-email" required placeholder="voce@exemplo.com" autocomplete="email" />
+        </div>
+        <div class="auth-submit-row">
+          <button type="submit" class="btn auth-submit" id="btn-esqueci-submit" aria-label="Enviar código" title="Enviar código"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
+        </div>
+      </form>
+      <div class="verify-actions">
+        <button class="auth-link" id="btn-esqueci-voltar" type="button">Voltar para o login</button>
+      </div>
+    </div>
+
+    <!-- Redefinir a senha com o código recebido por e-mail. -->
+    <div class="card auth-card" id="redefinir-screen" style="display: none;">
+      <div class="auth-title">Redefinir senha</div>
+      <p class="auth-subtitle">Enviamos um código de 6 dígitos para <strong id="redefinir-email-label"></strong>. Ele expira em 10 minutos.</p>
+      <div class="auth-error" id="redefinir-erro" role="alert"></div>
+      <form id="redefinir-form">
+        <div class="form-group full">
+          <label for="redefinir-codigo">Código de verificação *</label>
+          <input type="text" id="redefinir-codigo" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" />
+        </div>
+        <div class="form-group full">
+          <label for="redefinir-senha">Nova senha *</label>
+          <input type="password" id="redefinir-senha" required minlength="8" maxlength="128" placeholder="Mínimo 8 caracteres" autocomplete="new-password" />
+        </div>
+        <div class="auth-submit-row">
+          <button type="submit" class="btn auth-submit" id="btn-redefinir-submit" aria-label="Redefinir senha" title="Redefinir senha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
+        </div>
+      </form>
+      <div class="verify-actions">
+        <button class="auth-link" id="btn-redefinir-voltar" type="button">Voltar para o login</button>
       </div>
     </div>
   </div>
@@ -1368,7 +1419,7 @@
               </div>
               <div class="form-group">
                 <label for="field-valor">Valor da Venda (R$) *</label>
-                <input type="number" id="field-valor" required min="0" step="0.01" placeholder="0.00" />
+                <input type="text" id="field-valor" required inputmode="decimal" placeholder="0,00" />
               </div>
               <div class="form-group">
                 <label for="field-status">Status *</label>
@@ -1467,11 +1518,33 @@
       <span class="theme-switch" id="tema-switch" aria-hidden="true"></span>
     </button>
     <div class="menu-divider" aria-hidden="true"></div>
+    <button class="menu-item" id="btn-trocar-senha" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Trocar senha</span>
+        <span class="menu-line-2">Alterar a senha desta conta</span>
+      </span>
+    </button>
     <button class="menu-item" id="btn-logout" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
       <span class="menu-lines">
         <span class="menu-line-1">Sair</span>
         <span class="menu-line-2" id="auth-user-email">Encerrar a sessão atual</span>
+      </span>
+    </button>
+    <button class="menu-item" id="btn-logout-todos" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="14" height="12" rx="2"/><rect x="16" y="8" width="6" height="12" rx="2"/><line x1="6" y1="19" x2="12" y2="19"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Sair de todos os aparelhos</span>
+        <span class="menu-line-2">Encerrar as outras sessões desta conta</span>
+      </span>
+    </button>
+    <div class="menu-divider" aria-hidden="true"></div>
+    <button class="menu-item perigo" id="btn-excluir-conta" role="menuitem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      <span class="menu-lines">
+        <span class="menu-line-1">Excluir minha conta</span>
+        <span class="menu-line-2">Apagar a conta e todos os dados</span>
       </span>
     </button>
     <div class="menu-divider" aria-hidden="true"></div>
@@ -1494,6 +1567,58 @@
         <button class="btn btn-outline" id="btn-cancel-delete">Cancelar</button>
         <button class="btn btn-danger" id="btn-confirm-delete">Excluir</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Trocar senha: pede a senha atual e a nova. A troca mantém
+       a sessão atual e encerra as outras (ver POST /api/auth/trocar-senha). -->
+  <div class="modal-backdrop" id="trocar-senha-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Trocar senha">
+      <button class="modal-close" id="btn-close-trocar-senha-modal" type="button" aria-label="Fechar">×</button>
+      <h3>Trocar senha</h3>
+      <p>A senha nova passa a valer em todos os aparelhos. As outras sessões serão encerradas; esta continua conectada.</p>
+      <div class="auth-error" id="trocar-senha-erro" role="alert"></div>
+      <form id="trocar-senha-form">
+        <div class="form-group full">
+          <label for="trocar-senha-atual">Senha atual *</label>
+          <input type="password" id="trocar-senha-atual" required minlength="8" maxlength="1024" placeholder="Senha atual" autocomplete="current-password" />
+        </div>
+        <div class="form-group full">
+          <label for="trocar-senha-nova">Nova senha *</label>
+          <input type="password" id="trocar-senha-nova" required minlength="8" maxlength="128" placeholder="Mínimo 8 caracteres" autocomplete="new-password" />
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-outline" id="btn-cancel-trocar-senha" type="button">Cancelar</button>
+          <button class="btn btn-primary" id="btn-confirm-trocar-senha" type="submit">Alterar senha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Excluir minha conta (item 36, LGPD): pede a senha atual
+       para conta de e-mail+senha, ou a palavra EXCLUIR para conta
+       OAuth (sem senha). Apaga a conta e TODOS os dados — irreversível.
+       No padrão dos outros modais (botão ×, Esc dispensa). -->
+  <div class="modal-backdrop" id="excluir-conta-modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Excluir minha conta">
+      <button class="modal-close" id="btn-close-excluir-conta-modal" type="button" aria-label="Fechar">×</button>
+      <h3>Excluir minha conta?</h3>
+      <p>Isso apaga a sua conta, todos os registros e a conexão com o OneDrive. <strong>É irreversível</strong> — não há como recuperar os dados depois.</p>
+      <div class="auth-error" id="excluir-conta-erro" role="alert"></div>
+      <form id="excluir-conta-form">
+        <div class="form-group full" id="excluir-conta-senha-grupo">
+          <label for="excluir-conta-senha">Senha atual *</label>
+          <input type="password" id="excluir-conta-senha" minlength="8" maxlength="1024" placeholder="Senha atual" autocomplete="current-password" />
+        </div>
+        <div class="form-group full" id="excluir-conta-confirmacao-grupo">
+          <label for="excluir-conta-confirmacao">Confirmação *</label>
+          <input type="text" id="excluir-conta-confirmacao" maxlength="7" placeholder="Digite EXCLUIR para confirmar" autocomplete="off" />
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-outline" id="btn-cancel-excluir-conta" type="button">Cancelar</button>
+          <button class="btn btn-danger" id="btn-confirm-excluir-conta" type="submit">Excluir minha conta</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -1550,14 +1675,17 @@
     };
 
     let currentRecords = [];
+    let currentTotal = 0;
     let recentRecords = [];
     let editingId = null;
     let pendingDeleteId = null;
     let currentPage = 1;
     const PAGE_SIZE = 20;
 
+    // A API fala em CENTAVOS (item 15): `v` é inteiro de centavos e a
+    // formatação divide por 100 — nada de `Double` de reais no front.
     const formatBRL = (v) =>
-      new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(v) || 0);
+      new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format((Number(v) || 0) / 100);
 
     const escapeHTML = (str) =>
       String(str ?? "").replace(/[&<>"']/g, (m) => ({
@@ -1659,11 +1787,13 @@
         const resumo = await apiFetch("/api/resumo");
         document.getElementById("sidebar-count").textContent = `${resumo.totalRegistros} reg.`;
 
-        // Mapeamento dos cards do dashboard (foto de referência). Os campos
-        // valorEmAberto, qtdEmAberto e ticketMedio da API deixam de ser
-        // exibidos nestes cards: o faturamento usa a soma geral, as
-        // rejeições são a quantidade de Cancelada em porStatus e o ticket
-        // médio bruto é somaGeral / totalRegistros (0 se não há registros).
+        // Mapeamento dos cards do dashboard (foto de referência). O
+        // faturamento usa a soma geral — que é BRUTA e INCLUI as
+        // Canceladas (item 18) — e as rejeições são a quantidade de
+        // Cancelada em porStatus. O ticket médio vem do backend
+        // (`resumo.ticketMedio`), que EXCLUI as Canceladas (item 17): o
+        // backend é a fonte da verdade e o front não calcula mais. Os
+        // campos `valorEmAberto`/`qtdEmAberto` foram removidos da API.
         // A base verde-limão de cada card traz um número secundário real.
         document.getElementById("kpi-receita").textContent = formatBRL(resumo.receitaConcluida);
         document.getElementById("kpi-receita-sec").textContent = `${resumo.qtdConcluida} ${resumo.qtdConcluida === 1 ? "venda" : "vendas"}`;
@@ -1677,8 +1807,7 @@
           ? `${Math.round((canceladas / resumo.totalRegistros) * 100)}% do total`
           : "0% do total";
 
-        const ticketBruto = resumo.totalRegistros > 0 ? resumo.somaGeral / resumo.totalRegistros : 0;
-        document.getElementById("kpi-ticket").textContent = formatBRL(ticketBruto);
+        document.getElementById("kpi-ticket").textContent = formatBRL(resumo.ticketMedio);
         document.getElementById("kpi-ticket-sec").textContent = resumo.qtdConcluida > 0
           ? formatBRL(resumo.receitaConcluida / resumo.qtdConcluida)
           : "R$ 0,00";
@@ -1754,11 +1883,12 @@
     async function renderSparklines() {
       let todos = [];
       try {
-        todos = await apiFetch("/api/registros?limit=200&sort=recentes");
+        // Item 22: a listagem devolve `{ registros, total, page, limit }`.
+        const pagina = await apiFetch("/api/registros?limit=200&sort=recentes");
+        todos = Array.isArray(pagina.registros) ? pagina.registros : [];
       } catch (e) {
         todos = [];
       }
-      if (!Array.isArray(todos)) todos = [];
       const concluidas = todos.filter((r) => r.status === "Concluída");
       const canceladasR = todos.filter((r) => r.status === "Cancelada");
       const s1 = seriePorDia(concluidas, (r) => r.valor);
@@ -1912,12 +2042,17 @@
         const status = encodeURIComponent(document.getElementById("filter-status").value);
         const sort = encodeURIComponent(document.getElementById("sort-by").value);
 
-        currentRecords = await apiFetch(`/api/registros?q=${q}&status=${status}&sort=${sort}&page=${currentPage}&limit=${PAGE_SIZE}`);
+        // Item 22: a listagem devolve `{ registros, total, page, limit }`.
+        let pagina = await apiFetch(`/api/registros?q=${q}&status=${status}&sort=${sort}&page=${currentPage}&limit=${PAGE_SIZE}`);
+        currentRecords = pagina.registros;
+        currentTotal = pagina.total;
         // Se a página ficou vazia (ex.: registros apagados), volta
         // páginas até achar conteúdo ou chegar na primeira.
         while (currentRecords.length === 0 && currentPage > 1) {
           currentPage -= 1;
-          currentRecords = await apiFetch(`/api/registros?q=${q}&status=${status}&sort=${sort}&page=${currentPage}&limit=${PAGE_SIZE}`);
+          pagina = await apiFetch(`/api/registros?q=${q}&status=${status}&sort=${sort}&page=${currentPage}&limit=${PAGE_SIZE}`);
+          currentRecords = pagina.registros;
+          currentTotal = pagina.total;
         }
         renderTable(currentRecords);
       } catch (e) {
@@ -1973,14 +2108,15 @@
           .join("");
       }
 
-      // O total aqui é o da página atual: a API não devolve o total filtrado.
+      // O total aqui é o da página atual; o total filtrado vem da API
+      // (item 22) e decide se há próxima página — sem heurística.
       const totalPagina = list.reduce((acc, r) => acc + Number(r.valor), 0);
-      document.getElementById("footer-count").textContent = `${list.length} registro(s) nesta página`;
+      document.getElementById("footer-count").textContent = `${list.length} registro(s) nesta página · ${currentTotal} no total`;
       document.getElementById("footer-total").textContent = `Total desta página: ${formatBRL(totalPagina)}`;
-      document.getElementById("page-indicator").textContent = `Página ${currentPage}`;
+      const totalPaginas = Math.max(1, Math.ceil(currentTotal / PAGE_SIZE));
+      document.getElementById("page-indicator").textContent = `Página ${currentPage} de ${totalPaginas}`;
       document.getElementById("btn-prev-page").disabled = currentPage <= 1;
-      // Sem total filtrado na API, "Próximo" desabilita quando a página veio incompleta.
-      document.getElementById("btn-next-page").disabled = list.length < PAGE_SIZE;
+      document.getElementById("btn-next-page").disabled = currentPage >= totalPaginas;
     }
 
     // ---------------- Edição inline na tabela (estilo Excel) ----------------
@@ -1995,18 +2131,38 @@
     let activeEdit = null; // { td, record, field, input }
     let commitPromise = null;
 
-    // Espelha CsvUtils.parseValor no backend: "1.234,56" ou "1234.56".
-    // "1.234" sem vírgula é lido como 1,234 no formato simples.
+    // Espelha CsvUtils.parseValor no backend e devolve CENTAVOS (inteiro)
+    // ou null. Aceita pt-BR ("1.234,56", "1234,56", "1234") e decimal
+    // simples ("1234.56"); RECUSA formatos ambíguos ("1,234.56",
+    // "1.234.56", "1,234,56", "12,34.56", "1.234") — item 16.
     const parseValorBR = (texto) => {
       const t = String(texto ?? "").trim();
       if (!t) return null;
-      const normalizado = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t;
-      const n = Number(normalizado);
-      return Number.isFinite(n) ? n : null;
+      const ptBR = /^(-)?(\d{1,3}(\.\d{3})+|\d+),(\d{1,2})$/;
+      const simples = /^(-)?\d+(\.\d{1,2})?$/;
+      let m;
+      if (t.includes(",")) {
+        m = ptBR.exec(t);
+        if (!m) return null;
+        const inteiros = Number(m[2].replace(/\./g, ""));
+        const fracao = Number(m[4].padEnd(2, "0"));
+        const centavos = inteiros * 100 + fracao;
+        if (!Number.isSafeInteger(centavos)) return null;
+        return m[1] ? -centavos : centavos;
+      }
+      m = simples.exec(t);
+      if (!m) return null;
+      const partes = t.replace("-", "").split(".");
+      const inteiros = Number(partes[0]);
+      const fracao = partes.length === 2 ? Number(partes[1].padEnd(2, "0")) : 0;
+      const centavos = inteiros * 100 + fracao;
+      if (!Number.isSafeInteger(centavos)) return null;
+      return m[1] ? -centavos : centavos;
     };
 
+    // `v` é centavos (item 15).
     const formatValorInput = (v) =>
-      new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v) || 0);
+      new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format((Number(v) || 0) / 100);
 
     function mostrarErroCelula(input, msg) {
       input.classList.add("cell-input-error");
@@ -2193,7 +2349,7 @@
       document.getElementById("field-nome").value = rec.nome;
       document.getElementById("field-email").value = rec.email;
       document.getElementById("field-telefone").value = rec.telefone;
-      document.getElementById("field-valor").value = Number(rec.valor).toFixed(2);
+      document.getElementById("field-valor").value = formatValorInput(rec.valor);
       document.getElementById("field-status").value = rec.status;
       document.getElementById("form-heading").textContent = "Editar Registro";
       document.getElementById("btn-form-submit").textContent = "Atualizar Registro";
@@ -2618,11 +2774,19 @@
 
     document.getElementById("record-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      // O valor vai em CENTAVOS (item 15): `parseValorBR` aceita pt-BR
+      // ("1.234,56") e decimal simples ("1234.56") e recusa formatos
+      // ambíguos (item 16) — o `parseFloat` antigo lia "1.234,56" como 1.
+      const valorCentavos = parseValorBR(document.getElementById("field-valor").value);
+      if (valorCentavos === null) {
+        showToast("Informe um valor válido (ex.: 1.234,56 ou 1234.56).", true);
+        return;
+      }
       const payload = {
         nome: document.getElementById("field-nome").value.trim(),
         email: document.getElementById("field-email").value.trim(),
         telefone: document.getElementById("field-telefone").value.trim(),
-        valor: parseFloat(document.getElementById("field-valor").value) || 0,
+        valor: valorCentavos,
         status: document.getElementById("field-status").value
       };
 
@@ -2711,6 +2875,8 @@
         // Esc também dispensa os modais (o editor de célula trata o
         // Escape dele com stopPropagation e não chega aqui).
         closeModal();
+        fecharTrocarSenha();
+        fecharExcluirConta();
         fecharPreviaImportacao();
       }
     });
@@ -2762,11 +2928,17 @@
     // ---------------- Login / verificação / OAuth ----------------
     let authMode = "login"; // "login" | "registrar"
     let verifyEmail = "";
+    // Provider da conta logada (de /api/auth/eu): decide o que o modal
+    // de excluir conta pede — senha atual (e-mail+senha) ou a palavra
+    // EXCLUIR (Google/Apple, sem senha). Ver item 36.
+    let usuarioProvider = "email";
 
     function mostrarLogin() {
       document.body.classList.add("logged-out");
       document.getElementById("login-screen").style.display = "block";
       document.getElementById("verify-screen").style.display = "none";
+      document.getElementById("esqueci-screen").style.display = "none";
+      document.getElementById("redefinir-screen").style.display = "none";
     }
 
     function mostrarVerify(email) {
@@ -2775,7 +2947,32 @@
       document.getElementById("verify-erro").classList.remove("show");
       document.getElementById("login-screen").style.display = "none";
       document.getElementById("verify-screen").style.display = "block";
+      document.getElementById("esqueci-screen").style.display = "none";
+      document.getElementById("redefinir-screen").style.display = "none";
       document.getElementById("verify-code").focus();
+    }
+
+    // Esqueci a senha: pede o e-mail e envia o código de redefinição.
+    function mostrarEsqueci() {
+      document.getElementById("esqueci-erro").classList.remove("show");
+      document.getElementById("login-screen").style.display = "none";
+      document.getElementById("verify-screen").style.display = "none";
+      document.getElementById("esqueci-screen").style.display = "block";
+      document.getElementById("redefinir-screen").style.display = "none";
+      document.getElementById("esqueci-email").focus();
+    }
+
+    // Redefinir a senha com o código recebido por e-mail.
+    let redefinirEmail = "";
+    function mostrarRedefinir(email) {
+      redefinirEmail = email;
+      document.getElementById("redefinir-email-label").textContent = email;
+      document.getElementById("redefinir-erro").classList.remove("show");
+      document.getElementById("login-screen").style.display = "none";
+      document.getElementById("verify-screen").style.display = "none";
+      document.getElementById("esqueci-screen").style.display = "none";
+      document.getElementById("redefinir-screen").style.display = "block";
+      document.getElementById("redefinir-codigo").focus();
     }
 
     async function mostrarApp() {
@@ -2783,8 +2980,10 @@
       try {
         const eu = await apiFetch("/api/auth/eu");
         document.getElementById("auth-user-email").textContent = eu.email;
+        usuarioProvider = eu.provider || "email";
       } catch (e) {
         document.getElementById("auth-user-email").textContent = "Encerrar a sessão atual";
+        usuarioProvider = "email";
       }
       await carregarStatusOneDrive();
       switchView("dashboard");
@@ -2802,6 +3001,18 @@
       el.classList.add("show");
     }
 
+    function mostrarErroEsqueci(msg) {
+      const el = document.getElementById("esqueci-erro");
+      el.textContent = msg;
+      el.classList.add("show");
+    }
+
+    function mostrarErroRedefinir(msg) {
+      const el = document.getElementById("redefinir-erro");
+      el.textContent = msg;
+      el.classList.add("show");
+    }
+
     /* Segmentado Entrar | Criar conta (foto 2): o mesmo modo de antes,
        só com dois botões em vez de um link que trocava o texto. */
     function setAuthMode(mode) {
@@ -2815,6 +3026,8 @@
       document.getElementById("seg-cadastro").classList.toggle("active", authMode === "registrar");
       document.getElementById("seg-cadastro").setAttribute("aria-selected", authMode === "registrar");
       document.getElementById("login-erro").classList.remove("show");
+      // "Esqueci minha senha" só no modo Entrar.
+      document.getElementById("btn-esqueci-senha").style.display = authMode === "login" ? "" : "none";
     }
 
     document.getElementById("seg-login").addEventListener("click", () => setAuthMode("login"));
@@ -2842,10 +3055,10 @@
           await mostrarApp();
         }
       } catch (err) {
-        // 403 = e-mail não confirmado: vai para a tela de código.
-        // A mensagem vem do servidor: no caso normal é "Confirme seu
-        // e-mail com o código enviado."; se o reenvio falhou, avisa que
-        // o código não foi enviado.
+        // 403 = e-mail não confirmado: vai para a tela de código. O
+        // login NÃO reenvia o código sozinho (cada tentativa enchia a
+        // caixa de entrada); a mensagem do servidor orienta a usar o
+        // botão "Reenviar código" da tela de verificação.
         if (err.status === 403) {
           showToast(err.message || "Confirme seu e-mail com o código enviado.");
           mostrarVerify(email);
@@ -2886,6 +3099,47 @@
 
     document.getElementById("btn-verify-voltar").addEventListener("click", mostrarLogin);
 
+    document.getElementById("btn-esqueci-senha").addEventListener("click", mostrarEsqueci);
+
+    document.getElementById("esqueci-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("esqueci-email").value.trim();
+      document.getElementById("esqueci-erro").classList.remove("show");
+      try {
+        // A resposta é sempre a mesma (não revela se a conta existe):
+        // mostra a tela do código de qualquer jeito.
+        await apiFetch("/api/auth/esqueci-senha", {
+          method: "POST",
+          body: JSON.stringify({ email })
+        });
+        showToast("Se a conta existir, enviamos um código de redefinição de senha para seu e-mail.");
+        mostrarRedefinir(email);
+      } catch (err) {
+        mostrarErroEsqueci(err.message);
+      }
+    });
+
+    document.getElementById("btn-esqueci-voltar").addEventListener("click", mostrarLogin);
+
+    document.getElementById("redefinir-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const codigo = document.getElementById("redefinir-codigo").value.trim();
+      const novaSenha = document.getElementById("redefinir-senha").value;
+      document.getElementById("redefinir-erro").classList.remove("show");
+      try {
+        const res = await apiFetch("/api/auth/redefinir-senha", {
+          method: "POST",
+          body: JSON.stringify({ email: redefinirEmail, codigo, novaSenha })
+        });
+        showToast(res.mensagem || "Senha redefinida. Entre com a senha nova.");
+        mostrarLogin();
+      } catch (err) {
+        mostrarErroRedefinir(err.message);
+      }
+    });
+
+    document.getElementById("btn-redefinir-voltar").addEventListener("click", mostrarLogin);
+
     document.getElementById("btn-google").addEventListener("click", async () => {
       // A config pode não ter carregado no início (rede): confere de novo
       // antes de navegar, para não cair na página JSON 501 crua.
@@ -2916,6 +3170,105 @@
       clearToken();
       showToast("Sessão encerrada.");
       mostrarLogin();
+    });
+
+    // "Sair de todos os aparelhos": encerra as OUTRAS sessões e mantém
+    // a atual — a ação não desloga o aparelho em que foi feita.
+    document.getElementById("btn-logout-todos").addEventListener("click", async () => {
+      closeMenu();
+      try {
+        const res = await apiFetch("/api/auth/logout-todos", { method: "POST" });
+        showToast(res.mensagem || "Sessões encerradas em todos os outros aparelhos.");
+      } catch (e) {
+        // A sessão atual continua válida mesmo se a chamada falhar.
+        showToast("Não foi possível encerrar as outras sessões.");
+      }
+    });
+
+    // ---------------- Trocar senha (logado) ----------------
+    // Modal no padrão dos outros modais (botão ×, Esc dispensa). A troca
+    // mantém a sessão atual e encerra as outras.
+    function fecharTrocarSenha() {
+      document.getElementById("trocar-senha-modal").classList.remove("open");
+    }
+
+    function abrirTrocarSenha() {
+      closeMenu();
+      document.getElementById("trocar-senha-atual").value = "";
+      document.getElementById("trocar-senha-nova").value = "";
+      document.getElementById("trocar-senha-erro").classList.remove("show");
+      document.getElementById("trocar-senha-modal").classList.add("open");
+      document.getElementById("trocar-senha-atual").focus();
+    }
+
+    document.getElementById("btn-trocar-senha").addEventListener("click", abrirTrocarSenha);
+    document.getElementById("btn-close-trocar-senha-modal").addEventListener("click", fecharTrocarSenha);
+    document.getElementById("btn-cancel-trocar-senha").addEventListener("click", fecharTrocarSenha);
+
+    document.getElementById("trocar-senha-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const senhaAtual = document.getElementById("trocar-senha-atual").value;
+      const novaSenha = document.getElementById("trocar-senha-nova").value;
+      document.getElementById("trocar-senha-erro").classList.remove("show");
+      try {
+        const res = await apiFetch("/api/auth/trocar-senha", {
+          method: "POST",
+          body: JSON.stringify({ senhaAtual, novaSenha })
+        });
+        fecharTrocarSenha();
+        showToast(res.mensagem || "Senha alterada.");
+      } catch (err) {
+        const el = document.getElementById("trocar-senha-erro");
+        el.textContent = err.message;
+        el.classList.add("show");
+      }
+    });
+
+    // ---------------- Excluir minha conta (LGPD, item 36) ----------------
+    // Modal no padrão dos outros modais (botão ×, Esc dispensa). Conta
+    // de e-mail+senha confirma com a senha atual; conta OAuth (Google/
+    // Apple, sem senha) confirma digitando EXCLUIR. No sucesso, o token
+    // já morreu no servidor (as sessões são apagadas junto) — limpa o
+    // token local e volta para o login.
+    function fecharExcluirConta() {
+      document.getElementById("excluir-conta-modal").classList.remove("open");
+    }
+
+    function abrirExcluirConta() {
+      closeMenu();
+      const ehEmail = usuarioProvider === "email";
+      document.getElementById("excluir-conta-senha-grupo").style.display = ehEmail ? "" : "none";
+      document.getElementById("excluir-conta-confirmacao-grupo").style.display = ehEmail ? "none" : "";
+      document.getElementById("excluir-conta-senha").value = "";
+      document.getElementById("excluir-conta-confirmacao").value = "";
+      document.getElementById("excluir-conta-erro").classList.remove("show");
+      document.getElementById("excluir-conta-modal").classList.add("open");
+      document.getElementById(ehEmail ? "excluir-conta-senha" : "excluir-conta-confirmacao").focus();
+    }
+
+    document.getElementById("btn-excluir-conta").addEventListener("click", abrirExcluirConta);
+    document.getElementById("btn-close-excluir-conta-modal").addEventListener("click", fecharExcluirConta);
+    document.getElementById("btn-cancel-excluir-conta").addEventListener("click", fecharExcluirConta);
+
+    document.getElementById("excluir-conta-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const senha = document.getElementById("excluir-conta-senha").value;
+      const confirmacao = document.getElementById("excluir-conta-confirmacao").value;
+      document.getElementById("excluir-conta-erro").classList.remove("show");
+      try {
+        await apiFetch("/api/auth/conta", {
+          method: "DELETE",
+          body: JSON.stringify({ senha, confirmacao })
+        });
+        fecharExcluirConta();
+        clearToken();
+        showToast("Conta excluída.");
+        mostrarLogin();
+      } catch (err) {
+        const el = document.getElementById("excluir-conta-erro");
+        el.textContent = err.message;
+        el.classList.add("show");
+      }
     });
 
     // Config de auth em cache (carregada no início); null quando a

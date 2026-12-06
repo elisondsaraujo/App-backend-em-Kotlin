@@ -36,7 +36,7 @@ class AuthTest {
     @Test
     fun `hash e verificacao de senha`() {
         val hash = Senhas.hash("senha-secreta-123")
-        assertTrue(hash.startsWith("pbkdf2\$210000\$"))
+        assertTrue(hash.startsWith("pbkdf2\$600000\$"))
         assertTrue(Senhas.verificar("senha-secreta-123", hash))
         assertFalse(Senhas.verificar("senha-errada", hash))
         assertFalse(Senhas.verificar("", hash))
@@ -231,26 +231,6 @@ class AuthTest {
     }
 
     @Test
-    fun `mensagemCadastroExistente nomeia o metodo original`() {
-        assertEquals(
-            "Este e-mail já está cadastrado com Google. Entre com o Google.",
-            mensagemCadastroExistente("google")
-        )
-        assertEquals(
-            "Este e-mail já está cadastrado com Apple. Entre com a Apple.",
-            mensagemCadastroExistente("apple")
-        )
-        assertEquals(
-            "Este e-mail já está cadastrado. Faça login.",
-            mensagemCadastroExistente("email")
-        )
-        assertEquals(
-            "Este e-mail já está cadastrado. Faça login.",
-            mensagemCadastroExistente("desconhecido")
-        )
-    }
-
-    @Test
     fun `urlErroVinculacao inclui o provedor e descarta valor desconhecido`() {
         assertEquals("/#erro=conta-outro-login&provedor=google", urlErroVinculacao("google"))
         assertEquals("/#erro=conta-outro-login&provedor=apple", urlErroVinculacao("apple"))
@@ -317,16 +297,21 @@ class AuthTest {
     }
 
     @Test
-    fun `ipClienteDoCabecalho usa o ultimo IP do X-Forwarded-For`() {
-        // O Railway acrescenta o IP real ao final; o primeiro pode ser
-        // falsificado pelo cliente.
-        assertEquals("5.6.7.8", ipClienteDoCabecalho("1.2.3.4, 5.6.7.8", "9.9.9.9"))
-        assertEquals("2.2.2.2", ipClienteDoCabecalho("  1.1.1.1 , 2.2.2.2  ", "9.9.9.9"))
-        assertEquals("1.2.3.4", ipClienteDoCabecalho("1.2.3.4", "9.9.9.9"))
-        assertEquals("1.1.1.1", ipClienteDoCabecalho("1.1.1.1,", "9.9.9.9"))
-        assertEquals("9.9.9.9", ipClienteDoCabecalho(null, "9.9.9.9"))
-        assertEquals("9.9.9.9", ipClienteDoCabecalho("", "9.9.9.9"))
-        assertEquals("9.9.9.9", ipClienteDoCabecalho("   ", "9.9.9.9"))
+    fun `ipClienteDoCabecalho prefere X-Real-IP e o primeiro do X-Forwarded-For`() {
+        // Item 10 [C]: o Railway SOBRESCREVE os cabeçalhos no edge e
+        // recomenda X-Real-IP; o X-Forwarded-For não tem número garantido
+        // de saltos (num exemplo capturado, o primeiro era o cliente e o
+        // segundo, um IP da infra do Railway). O código antigo pegava o
+        // ÚLTIMO — um IP da infra, o mesmo para muitos usuários.
+        assertEquals("1.2.3.4", ipClienteDoCabecalho("1.2.3.4", "5.6.7.8, 9.9.9.9", "8.8.8.8"))
+        assertEquals("1.2.3.4", ipClienteDoCabecalho(null, "1.2.3.4, 5.6.7.8", "9.9.9.9"))
+        assertEquals("1.1.1.1", ipClienteDoCabecalho(null, "  1.1.1.1 , 2.2.2.2  ", "9.9.9.9"))
+        assertEquals("1.2.3.4", ipClienteDoCabecalho("  1.2.3.4  ", null, "9.9.9.9"))
+        assertEquals("1.2.3.4", ipClienteDoCabecalho(null, "1.2.3.4", "9.9.9.9"))
+        assertEquals("1.1.1.1", ipClienteDoCabecalho(null, "1.1.1.1,", "9.9.9.9"))
+        assertEquals("9.9.9.9", ipClienteDoCabecalho(null, null, "9.9.9.9"))
+        assertEquals("9.9.9.9", ipClienteDoCabecalho("", "", "9.9.9.9"))
+        assertEquals("9.9.9.9", ipClienteDoCabecalho("   ", "   ", "9.9.9.9"))
     }
 
     @Test
@@ -380,8 +365,8 @@ class AuthTest {
         val idA = Database.criarUsuarioEmail(emailA, Senhas.hash("senha12345"))
         val idB = Database.criarUsuarioEmail(emailB, Senhas.hash("senha12345"))
 
-        Database.inserir(RegistroInput("Cliente de A", "a@exemplo.com", "(11) 99999-0001", 100.0, "Concluída"), idA)
-        Database.inserir(RegistroInput("Cliente de B", "b@exemplo.com", "(11) 99999-0002", 200.0, "Pendente"), idB)
+        Database.inserir(RegistroInput("Cliente de A", "a@exemplo.com", "(11) 99999-0001", 10000L, "Concluída"), idA)
+        Database.inserir(RegistroInput("Cliente de B", "b@exemplo.com", "(11) 99999-0002", 20000L, "Pendente"), idB)
 
         val listaA = Database.listar("", "Todos", "recentes", null, idA)
         assertEquals(1, listaA.size)
@@ -393,14 +378,14 @@ class AuthTest {
 
         val resumoA = Database.obterResumo(idA)
         assertEquals(1, resumoA.totalRegistros)
-        assertEquals(100.0, resumoA.somaGeral, 0.001)
+        assertEquals(10000L, resumoA.somaGeral)
         val resumoB = Database.obterResumo(idB)
         assertEquals(1, resumoB.totalRegistros)
-        assertEquals(200.0, resumoB.somaGeral, 0.001)
+        assertEquals(20000L, resumoB.somaGeral)
 
         // A não consegue atualizar nem excluir o registro de B.
         val idRegistroB = listaB[0].id
-        assertNull(Database.atualizar(idRegistroB, RegistroInput("Invadido", "x@exemplo.com", "(11) 99999-0003", 1.0, "Pendente"), idA))
+        assertNull(Database.atualizar(idRegistroB, RegistroInput("Invadido", "x@exemplo.com", "(11) 99999-0003", 100L, "Pendente"), idA))
         assertFalse(Database.excluir(idRegistroB, idA))
         assertTrue(Database.excluir(idRegistroB, idB))
     }
@@ -420,22 +405,15 @@ class AuthTest {
     }
 
     @Test
-    fun `mostrarCodigoNoLog e falso sem a flag`() {
-        // O ambiente de teste não define DEV_MOSTRAR_CODIGO.
-        assertFalse(EnvioEmail.mostrarCodigoNoLog())
-    }
-
-    @Test
-    fun `aviso de modo dev sem a flag nao expoe codigo nem e-mail`() {
-        val aviso = EnvioEmail.avisoModoDev("alguem@exemplo.com", "123456")
+    fun `aviso de modo dev nunca expoe codigo nem e-mail (item 36)`() {
+        // Item 36: o código de verificação nunca aparece no log, e o
+        // e-mail também não — a flag antiga DEV_MOSTRAR_CODIGO foi
+        // removida, então o aviso nem recebe os dois valores.
+        val aviso = EnvioEmail.avisoModoDev()
         assertFalse(aviso.contains("123456"))
         assertFalse(aviso.contains("alguem@exemplo.com"))
+        assertFalse(aviso.contains("DEV_MOSTRAR_CODIGO"))
         assertTrue(aviso.contains("não registrado no log"))
-    }
-
-    @Test
-    fun `aviso de modo dev menciona a flag`() {
-        assertTrue(EnvioEmail.avisoModoDev("a@b.com", "000000").contains("DEV_MOSTRAR_CODIGO"))
     }
 
     // ------------------------- JWT / Apple -------------------------
@@ -583,14 +561,15 @@ class AuthTest {
 
     // M1 — corrida no cadastro: o segundo INSERT falha e o usuário já existe.
     @Test
-    fun `corrida no cadastro - segundo INSERT falha e o usuario ja existe para o 409`() {
+    fun `corrida no cadastro - segundo INSERT falha e o usuario ja existe`() {
         val email = emailUnico("corrida")
         Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
         assertFailsWith<SQLException> {
             Database.criarUsuarioEmail(email, Senhas.hash("outra-senha"))
         }
         // É isso que o catch do registrar re-busca: o usuário existe, então
-        // a resposta é 409 (verificado) ou reenvio (pendente), nunca 500.
+        // a resposta é a genérica de 201 (verificado ou pendente — item 7),
+        // nunca 500.
         val aposCorrida = Database.buscarUsuarioPorEmail(email)
         assertNotNull(aposCorrida)
         assertFalse(aposCorrida.emailVerificado)
@@ -624,9 +603,22 @@ class AuthTest {
         }
         assertTrue(RateLimit.tamanho() > 1000)
         Thread.sleep(80)
-        // A próxima tentativa expurga as janelas expiradas.
-        assertTrue(RateLimit.tentar("nova-${System.nanoTime()}", 1, 50))
+        // A varredura é amortizada (no máximo 1/min, item 10): a próxima
+        // tentativa NÃO varre de novo tão cedo — o expurgo roda pelo
+        // expurgarExpirados (chamado pela varredura quando vence o minuto).
+        RateLimit.expurgarExpirados()
         assertTrue(RateLimit.tamanho() < 100, "mapa deveria ter expurgado as velhas, tem ${RateLimit.tamanho()}")
+    }
+
+    @Test
+    fun `tentar nao varre o mapa a cada chamada (limpeza amortizada)`() {
+        RateLimit.limpar()
+        repeat(100) { i ->
+            assertTrue(RateLimit.tentar("amortizada-$i-${System.nanoTime()}", 10, 60_000))
+        }
+        // A primeira chamada varre (o contador começa zerado); as outras
+        // 99 não — a varredura é no máximo 1/min (item 10).
+        assertEquals(1, RateLimit.totalVarreduras)
     }
 
     // M5 — intervalo de 60 s entre reenvios.
@@ -647,9 +639,9 @@ class AuthTest {
     fun `buscar 100 porcento so casa com nomes contendo 100 porcento literal`() {
         val email = emailUnico("like")
         val id = Database.criarUsuarioEmail(email, Senhas.hash("senha12345"))
-        Database.inserir(RegistroInput("Loja 100% certo", "a@exemplo.com", "(11) 99999-0001", 100.0, "Concluída"), id)
-        Database.inserir(RegistroInput("Loja 100x errado", "b@exemplo.com", "(11) 99999-0002", 200.0, "Pendente"), id)
-        Database.inserir(RegistroInput("Loja 100_ sublinhado", "c@exemplo.com", "(11) 99999-0003", 300.0, "Pendente"), id)
+        Database.inserir(RegistroInput("Loja 100% certo", "a@exemplo.com", "(11) 99999-0001", 10000L, "Concluída"), id)
+        Database.inserir(RegistroInput("Loja 100x errado", "b@exemplo.com", "(11) 99999-0002", 20000L, "Pendente"), id)
+        Database.inserir(RegistroInput("Loja 100_ sublinhado", "c@exemplo.com", "(11) 99999-0003", 30000L, "Pendente"), id)
         val achados = Database.listar("100%", "Todos", "recentes", null, id)
         assertEquals(1, achados.size)
         assertEquals("Loja 100% certo", achados[0].nome)

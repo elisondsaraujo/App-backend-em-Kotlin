@@ -34,14 +34,28 @@ import javax.naming.directory.InitialDirContext
  * de MX) para poderem ser testadas sem subir o servidor.
  */
 
-/** Senhas com PBKDF2-HMAC-SHA256. NUNCA guarde senha em texto claro. */
+/**
+ * Senhas com PBKDF2-HMAC-SHA256. NUNCA guarde senha em texto claro.
+ *
+ * Itens 7 e 11 da auditoria (segurança média):
+ * - 600.000 iterações: a recomendação atual do OWASP Password Storage
+ *   Cheat Sheet para PBKDF2-HMAC-SHA256 (confirmado em 2026-12-06; o
+ *   valor antigo de 210.000 era o mínimo antigo para HMAC-SHA512).
+ *   Custa ~250–400 ms por hash nesta VM (contra ~100–200 ms antes) —
+ *   aceitável num login, e o teto de 128 caracteres no cadastro impede
+ *   que o custo vire DoS de CPU.
+ * - O formato já guarda as iterações (`pbkdf2$<iteracoes>$<salt>$<hash>`),
+ *   então hashes antigos (210.000) continuam verificando e são refeitos
+ *   com 600.000 no login seguinte (ver [iteracoesDe] e o /login) — nenhuma
+ *   senha existente é invalidada.
+ */
 object Senhas {
-    const val ITERACOES = 210_000
+    const val ITERACOES = 600_000
     private const val TAMANHO_SALT = 16
     private const val TAMANHO_HASH = 32
 
     /**
-     * Teto de senha no cadastro: sem teto, o PBKDF2 de 210 mil iterações
+     * Teto de senha no cadastro: sem teto, o PBKDF2 de 600 mil iterações
      * vira DoS de CPU — uma senha de megabytes custaria segundos de CPU
      * por tentativa. 128 caracteres já é muito acima de qualquer senha
      * real. Checado ANTES da consulta MX (que é lenta) no registrar.
@@ -67,11 +81,41 @@ object Senhas {
     fun aceitaNoLogin(senha: String): Boolean = senha.length <= MAX_LOGIN
 
     /** Formato: `pbkdf2$<iteracoes>$<salt_base64>$<hash_base64>`. */
-    fun hash(senha: String): String {
+    fun hash(senha: String): String = hash(senha, ITERACOES)
+
+    /**
+     * Hash com um número explícito de iterações. O [hash] sem o parâmetro
+     * usa [ITERACOES]; esta variante existe para cunhar hashes antigos
+     * nos testes de migração (item 11).
+     */
+    fun hash(senha: String, iteracoes: Int): String {
         val salt = ByteArray(TAMANHO_SALT).also { SecureRandom().nextBytes(it) }
-        val hash = derivar(senha, salt, ITERACOES)
+        val hash = derivar(senha, salt, iteracoes)
         val enc = Base64.getEncoder()
-        return "pbkdf2\$$ITERACOES\$${enc.encodeToString(salt)}\$${enc.encodeToString(hash)}"
+        return "pbkdf2\$$iteracoes\$${enc.encodeToString(salt)}\$${enc.encodeToString(hash)}"
+    }
+
+    /**
+     * Quantas iterações tem o hash guardado (o formato já as guarda),
+     * ou null quando o formato é inválido. Usado pelo /login para refazer
+     * o hash quando o guardado usa iterações antigas (item 11).
+     */
+    fun iteracoesDe(armazenado: String): Int? {
+        val partes = armazenado.split("$")
+        if (partes.size != 4 || partes[0] != "pbkdf2") return null
+        return partes[1].toIntOrNull()
+    }
+
+    /**
+     * Hash falso para equalizar o tempo do login (item 7): quando o
+     * usuário não existe (ou não tem senha — conta OAuth), roda o PBKDF2
+     * com o mesmo custo do hash real (as iterações atuais, salt fixo
+     * descartável) antes do 401 genérico. Sem ele, o login de e-mail
+     * inexistente respondia sem gastar CPU e a diferença de tempo
+     * revelava quais e-mails têm conta. O resultado é descartado.
+     */
+    fun hashFalso(senha: String) {
+        derivar(senha, ByteArray(TAMANHO_SALT) { 0x5A }, ITERACOES)
     }
 
     fun verificar(senha: String, armazenado: String): Boolean {
@@ -178,24 +222,45 @@ object RateLimit {
     private val janelas = ConcurrentHashMap<String, Janela>()
 
     /**
+     * Última varredura de expurgo (item 10): a limpeza é amortizada —
+     * no máximo 1 varredura por minuto — em vez de uma varredura O(n) a
+     * cada chamada acima de ~1000 chaves (o comportamento antigo).
+     */
+    private val ultimaVarreduraMs = java.util.concurrent.atomic.AtomicLong(0)
+
+    /** Quantas varreduras de expurgo já rodaram — usado pelos testes. */
+    @Volatile
+    var totalVarreduras: Long = 0
+        private set
+
+    /**
      * Retorna true se a tentativa é permitida (e a registra) ou false se a
      * chave já estourou [maxTentativas] dentro de [janelaMs].
+     *
+     * Limitações documentadas (item 10): o mapa zera no restart — aceito,
+     * porque o rate limit é proteção, não dado; e a expiração é preguiçosa
+     * por chave (janela vencida vira janela nova no `compute` abaixo), com
+     * a varredura amortizada removendo as chaves vencidas que ninguém mais
+     * consulta. Sem a varredura, chaves distintas dentro da janela fariam
+     * o mapa crescer; com ela, o crescimento fica limitado às chaves
+     * criadas em até 1 minuto.
      */
     fun tentar(chave: String, maxTentativas: Int, janelaMs: Long): Boolean {
         val agora = System.currentTimeMillis()
+        val ultimo = ultimaVarreduraMs.get()
+        if (agora - ultimo >= 60_000 && ultimaVarreduraMs.compareAndSet(ultimo, agora)) {
+            expurgarExpirados(agora)
+        }
         val janela = janelas.compute(chave) { _, atual ->
             if (atual == null || agora - atual.inicioMs >= janelaMs) Janela(1, agora, janelaMs)
             else atual.copy(contador = atual.contador + 1)
         }!!
-        // O mapa cresce uma chave por IP+e-mail: sem expurgo, um ataque
-        // com e-mails variados o faria crescer sem fim. Acima de ~1000
-        // chaves, remove as janelas já expiradas.
-        if (janelas.size > 1000) expurgarExpirados(agora)
         return janela.contador <= maxTentativas
     }
 
     /** Remove as janelas cuja validade já passou. */
     fun expurgarExpirados(agoraMs: Long = System.currentTimeMillis()) {
+        totalVarreduras++
         janelas.entries.removeIf { agoraMs - it.value.inicioMs >= it.value.janelaMs }
     }
 
@@ -203,7 +268,11 @@ object RateLimit {
     fun tamanho(): Int = janelas.size
 
     /** Só para testes. */
-    fun limpar() = janelas.clear()
+    fun limpar() {
+        janelas.clear()
+        totalVarreduras = 0
+        ultimaVarreduraMs.set(0)
+    }
 }
 
 /** Utilidades de JWT (base64url, ES256 para o client_secret da Apple,

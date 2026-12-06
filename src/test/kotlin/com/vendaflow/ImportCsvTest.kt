@@ -52,8 +52,8 @@ class ImportCsvTest {
     fun `round-trip exportar e importar no mesmo formato`() {
         val origem = novoUsuario()
         val destino = novoUsuario()
-        Database.inserir(RegistroInput("Ana; \"Maria\"", "ana@exemplo.com", "11999999999", 1234.56, "Concluída"), origem)
-        Database.inserir(RegistroInput("Beto", "beto@exemplo.com", "11888888888", 100.0, "Pendente"), origem)
+        Database.inserir(RegistroInput("Ana; \"Maria\"", "ana@exemplo.com", "11999999999", 123456L, "Concluída"), origem)
+        Database.inserir(RegistroInput("Beto", "beto@exemplo.com", "11888888888", 10000L, "Pendente"), origem)
 
         val exportado = Database.exportarCsvBytes(origem)
         val resultado = Database.importarCsvBytes(exportado, destino)
@@ -63,7 +63,7 @@ class ImportCsvTest {
         assertTrue(resultado.erros.isEmpty())
         val importados = Database.listar("", "Todos", "nome-az", usuarioId = destino)
         assertEquals(listOf("Ana; \"Maria\"", "Beto"), importados.map { it.nome })
-        assertEquals(1234.56, importados.first { it.nome.startsWith("Ana") }.valor, 0.001)
+        assertEquals(123456L, importados.first { it.nome.startsWith("Ana") }.valor)
         // Nada foi importado no usuário de origem (além dos 2 que já tinha).
         assertEquals(2, Database.listar("", "Todos", "recentes", usuarioId = origem).size)
     }
@@ -94,7 +94,7 @@ class ImportCsvTest {
         assertEquals(0, resultado.ignorados)
         val registro = Database.listar("", "Todos", "recentes", usuarioId = usuario).single()
         assertEquals("Ana", registro.nome)
-        assertEquals(10.5, registro.valor, 0.001)
+        assertEquals(1050L, registro.valor)
     }
 
     // ------------------------- Importação parcial -------------------------
@@ -137,7 +137,7 @@ class ImportCsvTest {
         )
         assertEquals(3, resultado.importados)
         val valores = Database.listar("", "Todos", "nome-az", usuarioId = usuario).map { it.valor }
-        assertEquals(listOf(1234.56, 1234.56, 100.0), valores)
+        assertEquals(listOf(123456L, 123456L, 10000L), valores)
     }
 
     // ------------------------- Duplicatas -------------------------
@@ -145,7 +145,7 @@ class ImportCsvTest {
     @Test
     fun `e-mail ja cadastrado para o usuario e erro da linha`() {
         val usuario = novoUsuario()
-        Database.inserir(RegistroInput("Ana", "ana@exemplo.com", "11999999999", 10.0, "Concluída"), usuario)
+        Database.inserir(RegistroInput("Ana", "ana@exemplo.com", "11999999999", 1000L, "Concluída"), usuario)
         val resultado = Database.importarCsvBytes(
             csv(
                 linha(nome = "Ana 2", email = "ANA@exemplo.com"),
@@ -179,7 +179,7 @@ class ImportCsvTest {
     fun `mesmo e-mail em outro usuario nao e duplicata`() {
         val usuarioA = novoUsuario()
         val usuarioB = novoUsuario()
-        Database.inserir(RegistroInput("Ana", "ana@exemplo.com", "11999999999", 10.0, "Concluída"), usuarioA)
+        Database.inserir(RegistroInput("Ana", "ana@exemplo.com", "11999999999", 1000L, "Concluída"), usuarioA)
         val resultado = Database.importarCsvBytes(csv(linha()), usuarioB)
         assertEquals(1, resultado.importados)
         assertEquals(0, resultado.ignorados)

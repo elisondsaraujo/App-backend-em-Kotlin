@@ -102,19 +102,24 @@ class CsvUtilsTest {
         assertEquals(listOf(listOf("a", "b")), CsvUtils.parseBytes(bom + resto))
     }
 
-    // ------------------------- parseValor -------------------------
+    // ------------------------- parseValor (centavos, item 16) -------------------------
 
     @Test
-    fun `valor pt-BR com ponto de milhar e virgula decimal`() {
-        assertEquals(1234.56, CsvUtils.parseValor("1.234,56"))
-        assertEquals(1000000.0, CsvUtils.parseValor("1.000.000,00"))
-        assertEquals(10.5, CsvUtils.parseValor("10,50"))
+    fun `valor pt-BR com ponto de milhar e virgula decimal vira centavos`() {
+        assertEquals(123456L, CsvUtils.parseValor("1.234,56"))
+        assertEquals(100000000L, CsvUtils.parseValor("1.000.000,00"))
+        assertEquals(1050L, CsvUtils.parseValor("10,50"))
+        assertEquals(1050L, CsvUtils.parseValor("10,5"))
+        assertEquals(1990L, CsvUtils.parseValor("19,90"))
+        assertEquals(10L, CsvUtils.parseValor("0,10"))
     }
 
     @Test
-    fun `valor simples com ponto decimal`() {
-        assertEquals(1234.56, CsvUtils.parseValor("1234.56"))
-        assertEquals(100.0, CsvUtils.parseValor("100"))
+    fun `valor simples com ponto decimal vira centavos`() {
+        assertEquals(123456L, CsvUtils.parseValor("1234.56"))
+        assertEquals(10000L, CsvUtils.parseValor("100"))
+        assertEquals(10L, CsvUtils.parseValor("0.10"))
+        assertEquals(10L, CsvUtils.parseValor("0.1"))
     }
 
     @Test
@@ -123,6 +128,30 @@ class CsvUtilsTest {
         assertEquals(null, CsvUtils.parseValor("   "))
         assertEquals(null, CsvUtils.parseValor("abc"))
         assertEquals(null, CsvUtils.parseValor("12,34,56"))
+    }
+
+    @Test
+    fun `formatos ambiguos sao recusados em vez de convertidos`() {
+        // 1,234.56: vírgula de milhar + ponto decimal (ambíguo com pt-BR).
+        assertEquals(null, CsvUtils.parseValor("1,234.56"))
+        // Separadores misturados ou duplicados.
+        assertEquals(null, CsvUtils.parseValor("1.234.56"))
+        assertEquals(null, CsvUtils.parseValor("1,234,56"))
+        assertEquals(null, CsvUtils.parseValor("12,34.56"))
+        // 1.234: 3 casas após o ponto — ambíguo com o milhar pt-BR
+        // (antes era lido como 1,234 sem erro).
+        assertEquals(null, CsvUtils.parseValor("1.234"))
+        // Mais de 2 casas decimais não cabem em centavos.
+        assertEquals(null, CsvUtils.parseValor("1234,567"))
+        assertEquals(null, CsvUtils.parseValor("1234.567"))
+        assertEquals(null, CsvUtils.parseValor("1234."))
+        assertEquals(null, CsvUtils.parseValor("R$ 1.234,56"))
+    }
+
+    @Test
+    fun `sinal negativo e preservado para a validacao recusar`() {
+        assertEquals(-500L, CsvUtils.parseValor("-5,00"))
+        assertEquals(-500L, CsvUtils.parseValor("-5.00"))
     }
 
     // ------------------------- Detecção de delimitador -------------------------

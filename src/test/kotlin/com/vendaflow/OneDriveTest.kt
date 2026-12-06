@@ -1,5 +1,6 @@
 package com.vendaflow
 
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -51,7 +52,7 @@ class OneDriveTest {
             assertTrue(url.endsWith("/me/drive/root/children?\$select=id,name,size,lastModifiedDateTime,folder,file,webUrl&\$top=100"))
             respostaJson(200, listaRaiz())
         }
-        val arquivos = OneDrive.listarArquivos("tok", executor = executor)
+        val arquivos = runBlocking { OneDrive.listarArquivos("tok", executor = executor) }
         // A foto.png não é importável e é filtrada.
         assertEquals(listOf("Vendi", "registros-2026-12-06.xlsx", "clientes.csv"), arquivos.map { it.nome })
         assertTrue(arquivos[0].pasta)
@@ -69,7 +70,7 @@ class OneDriveTest {
                 """{"value":[{"id":"f9","name":"registros-2026-12-06.xlsx","size":10,"file":{},"webUrl":"https://example/9"}]}"""
             )
         }
-        val arquivos = OneDrive.listarArquivos("tok", busca = "registros", executor = executor)
+        val arquivos = runBlocking { OneDrive.listarArquivos("tok", busca = "registros", executor = executor) }
         assertEquals(listOf("registros-2026-12-06.xlsx"), arquivos.map { it.nome })
     }
 
@@ -79,7 +80,7 @@ class OneDriveTest {
             assertTrue(url.endsWith("/me/drive/items/p1/children?\$select=id,name,size,lastModifiedDateTime,folder,file,webUrl&\$top=100"))
             respostaJson(200, """{"value":[]}""")
         }
-        val arquivos = OneDrive.listarArquivos("tok", pastaId = "p1", executor = executor)
+        val arquivos = runBlocking { OneDrive.listarArquivos("tok", pastaId = "p1", executor = executor) }
         assertTrue(arquivos.isEmpty())
     }
 
@@ -102,7 +103,7 @@ class OneDriveTest {
                 else -> respostaJson(404, """{"error":"nao esperado"}""")
             }
         }
-        val bytes = OneDrive.baixarArquivo("tok", "f1", executor = executor)
+        val bytes = runBlocking { OneDrive.baixarArquivo("tok", "f1", executor = executor) }
         assertEquals("conteudo-do-arquivo", bytes.toString(Charsets.UTF_8))
         assertEquals(2, executor.chamadas.size)
     }
@@ -113,7 +114,7 @@ class OneDriveTest {
             OneDrive.RespostaHttp(200, emptyMap(), ByteArray(OneDrive.MAX_DOWNLOAD_BYTES + 1))
         }
         assertFailsWith<OneDrive.ArquivoGrandeDemais> {
-            OneDrive.baixarArquivo("tok", "f1", executor = executor)
+            runBlocking { OneDrive.baixarArquivo("tok", "f1", executor = executor) }
         }
     }
 
@@ -123,7 +124,7 @@ class OneDriveTest {
             respostaJson(404, """{"error":{"code":"itemNotFound"}}""")
         }
         val erro = assertFailsWith<OneDrive.ErroOneDrive> {
-            OneDrive.baixarArquivo("tok", "f1", executor = executor)
+            runBlocking { OneDrive.baixarArquivo("tok", "f1", executor = executor) }
         }
         assertEquals(404, erro.status)
     }
@@ -139,7 +140,7 @@ class OneDriveTest {
                 respostaJson(200, """{"value":[]}""")
             }
         }
-        val arquivos = OneDrive.listarArquivos("tok", executor = executor)
+        val arquivos = runBlocking { OneDrive.listarArquivos("tok", executor = executor) }
         assertTrue(arquivos.isEmpty())
         assertEquals(2, chamadas)
     }
@@ -161,7 +162,7 @@ class OneDriveTest {
                 )
             }
         }
-        val arquivos = OneDrive.listarArquivos("tok", executor = executor)
+        val arquivos = runBlocking { OneDrive.listarArquivos("tok", executor = executor) }
         assertEquals(listOf("primeiro.xlsx", "segundo.csv"), arquivos.map { it.nome })
         assertEquals(2, chamadas)
     }
@@ -172,7 +173,7 @@ class OneDriveTest {
             assertTrue("search(q='o%27%27brien')" in url)
             respostaJson(200, """{"value":[]}""")
         }
-        val arquivos = OneDrive.listarArquivos("tok", busca = "o'brien", executor = executor)
+        val arquivos = runBlocking { OneDrive.listarArquivos("tok", busca = "o'brien", executor = executor) }
         assertTrue(arquivos.isEmpty())
     }
 
@@ -182,7 +183,7 @@ class OneDriveTest {
             OneDrive.RespostaHttp(302, mapOf("Location" to listOf("/caminho/relativo")), ByteArray(0))
         }
         assertFailsWith<OneDrive.ErroOneDrive> {
-            OneDrive.baixarArquivo("tok", "f1", executor = executor)
+            runBlocking { OneDrive.baixarArquivo("tok", "f1", executor = executor) }
         }
     }
 
@@ -197,11 +198,13 @@ class OneDriveTest {
                 """{"id":"novo","name":"registros-2026-12-06.xlsx","size":${corpo.size},"webUrl":"https://example/novo"}"""
             )
         }
-        val resultado = OneDrive.enviarArquivo(
-            "tok", "registros-2026-12-06.xlsx", "bytes".toByteArray(Charsets.UTF_8),
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            executor = executor
-        )
+        val resultado = runBlocking {
+            OneDrive.enviarArquivo(
+                "tok", "registros-2026-12-06.xlsx", "bytes".toByteArray(Charsets.UTF_8),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                executor = executor
+            )
+        }
         assertEquals("registros-2026-12-06.xlsx", resultado.nome)
         assertEquals("https://example/novo", resultado.webUrl)
         assertEquals(5L, resultado.tamanho)

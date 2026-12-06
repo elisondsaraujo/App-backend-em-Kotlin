@@ -33,8 +33,8 @@ class XlsxTest {
     @Test
     fun `gera xlsx com cabecalho valores e tipos certos`() {
         val usuario = novoUsuario()
-        Database.inserir(RegistroInput("Ana", "ana@exemplo.com", "11999999999", 1234.56, "Concluída"), usuario)
-        Database.inserir(RegistroInput("Beto", "beto@exemplo.com", "11888888888", 100.0, "Pendente"), usuario)
+        Database.inserir(RegistroInput("Ana", "ana@exemplo.com", "11999999999", 123456L, "Concluída"), usuario)
+        Database.inserir(RegistroInput("Beto", "beto@exemplo.com", "11888888888", 10000L, "Pendente"), usuario)
 
         val bytes = Database.exportarXlsxBytes(usuario)
 
