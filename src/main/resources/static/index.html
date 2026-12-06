@@ -27,9 +27,10 @@
       --text-primary: #0f172a;
       --text-secondary: #475569;
       /* HIG: texto pequeno precisa de 4,5:1 (WCAG AA). O muted antigo
-         #94a3b8 tinha 2,56:1 sobre branco; #5b6b80 tem 5,44:1 no branco,
-         4,97:1 no bg-app e 4,87:1 no primary-light. */
-      --text-muted: #5b6b80;
+         #94a3b8 tinha 2,56:1 sobre branco. Com o vidro em toda a página,
+         o pior caso é o card sobre o blob índigo (4,13:1 com #5b6b80);
+         #525f73 tem 4,92:1 nesse pior caso e 5,44:1+ nos demais. */
+      --text-muted: #525f73;
       --border: #e2e8f0;
       --primary: #4f46e5;
       /* Cor de destaque para TEXTO interativo (links). No escuro o índigo
@@ -55,9 +56,23 @@
       --shadow-lg: 0 10px 25px -5px rgba(15, 23, 42, 0.12);
       --shadow-tabbar: 0 12px 32px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
       --tabbar-height: 76px;
-      --bg-hover: #f8fafc;
-      --bg-input: #ffffff;
+      /* Hovers/divisórias sobre vidro: translúcidos, não sólidos. */
+      --bg-hover: rgba(255, 255, 255, 0.45);
+      /* Inputs/selects em vidro claro (o vidro do card aparece por trás). */
+      --bg-input: rgba(255, 255, 255, 0.50);
       --bg-active: #ececec;
+      /* ---- Liquid Glass (fotos de referência do usuário) ----
+         --glass-bg: corpo dos cards/modais; --glass-btn: botões
+         secundários, ícones e trilho do segmentado; --glass-active:
+         pill ativa (tab bar / segmentado); --glass-inner: faixas
+         internas (estado vazio, trilho das barras). */
+      --glass-bg: rgba(255, 255, 255, 0.55);
+      --glass-border: rgba(255, 255, 255, 0.65);
+      --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+      --glass-btn: rgba(255, 255, 255, 0.45);
+      --glass-btn-border: rgba(255, 255, 255, 0.6);
+      --glass-active: rgba(15, 23, 42, 0.10);
+      --glass-inner: rgba(255, 255, 255, 0.35);
     }
 
     /* ============ Modo escuro ============
@@ -69,9 +84,17 @@
     [data-theme="escuro"] {
       --bg-app: #0f172a;
       --bg-card: #1e293b;
-      --bg-hover: #273449;
-      --bg-input: #0f172a;
+      --bg-hover: rgba(255, 255, 255, 0.08);
+      --bg-input: rgba(15, 23, 42, 0.45);
       --bg-active: #334155;
+      /* Vidro escuro: mesma estrutura do claro, com tinta slate. */
+      --glass-bg: rgba(30, 41, 59, 0.55);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+      --glass-btn: rgba(255, 255, 255, 0.10);
+      --glass-btn-border: rgba(255, 255, 255, 0.20);
+      --glass-active: rgba(255, 255, 255, 0.16);
+      --glass-inner: rgba(255, 255, 255, 0.06);
       --text-primary: #f1f5f9;
       --text-secondary: #cbd5e1;
       /* Muted escuro mantido: #94a3b8 tem 5,71:1 sobre o card #1e293b e
@@ -99,14 +122,15 @@
       --shadow-tabbar: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
-    /* Fundo escuro: mesmo desenho do claro (blobs + gradiente), bem mais
-       fracos sobre o slate #0f172a. */
+    /* Fundo escuro profundo (foto 1): teal/índigo sobre slate — o vidro
+       escuro só aparece com cor por trás dele. */
     [data-theme="escuro"] body {
       background:
-        radial-gradient(560px 380px at 94% -6%, rgba(59, 130, 246, 0.16), rgba(59, 130, 246, 0) 70%),
-        radial-gradient(520px 420px at 98% 106%, rgba(99, 102, 241, 0.14), rgba(99, 102, 241, 0) 70%),
-        radial-gradient(420px 300px at -6% 108%, rgba(59, 130, 246, 0.12), rgba(59, 130, 246, 0) 70%),
-        linear-gradient(165deg, #0f172a 0%, #0b1526 38%, #0d1a30 70%, #0f172a 100%);
+        radial-gradient(700px 480px at 92% -8%, rgba(13, 148, 136, 0.38), rgba(13, 148, 136, 0) 70%),
+        radial-gradient(620px 460px at -8% 28%, rgba(79, 70, 229, 0.32), rgba(79, 70, 229, 0) 70%),
+        radial-gradient(560px 420px at 100% 100%, rgba(14, 165, 233, 0.30), rgba(14, 165, 233, 0) 70%),
+        radial-gradient(480px 360px at 0% 100%, rgba(99, 102, 241, 0.26), rgba(99, 102, 241, 0) 70%),
+        linear-gradient(165deg, #0b1220 0%, #0f172a 40%, #0c1a2e 75%, #0f172a 100%);
     }
 
     /* Regras com cores fixas no claro que precisam de variante escura. */
@@ -125,10 +149,10 @@
     [data-theme="escuro"] .btn-outline:hover { border-color: var(--border); }
     [data-theme="escuro"] .header-count { background: var(--primary-light); border-color: #4338ca; color: #c7d2fe; }
     [data-theme="escuro"] .icon-btn.delete:hover { border-color: #7f1d1d; }
-    [data-theme="escuro"] .toast { background: #334155; border: 1px solid #475569; color: #f1f5f9; }
+    [data-theme="escuro"] .toast { background: rgba(51, 65, 85, 0.75); border: 1px solid rgba(255, 255, 255, 0.18); color: #f1f5f9; }
     [data-theme="escuro"] .theme-switch { background: #475569; }
-    [data-theme="escuro"] .kpi-card { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
-    [data-theme="escuro"] .chart-card { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
+    [data-theme="escuro"] .kpi-card { box-shadow: var(--glass-inset), 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
+    [data-theme="escuro"] .chart-card { box-shadow: var(--glass-inset), 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
     /* Onda do card KPI: azul mais escuro no modo escuro. */
     [data-theme="escuro"] .kpi-card::after {
       background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 72'%3E%3Cpath d='M0 46 Q 35 14 75 40 T 150 34 L 150 72 L 0 72 Z' fill='%231e40af'/%3E%3C/svg%3E") no-repeat center / cover;
@@ -147,9 +171,9 @@
     html { -webkit-text-size-adjust: 100%; }
     html, body { overflow-x: clip; }
 
-    /* Fundo do dashboard como na foto de referência: gradiente suave
-       lavanda/azul-claro com blobs azul-claros nos cantos (topo direito
-       e base direita), só com CSS — nenhum asset externo. */
+    /* Fundo rico para o vidro aparecer (fotos 1 e 6): gradiente claro
+       com blobs teal/índigo/ciano — sem foto, para a tabela continuar
+       legível. O vidro só "existe" quando há cor por trás dele. */
     body {
       /* HIG Typography: uma só família — a pilha do sistema (SF no
          Apple, Segoe/Roboto no resto; sem baixar a SF Pro, que não é
@@ -157,10 +181,11 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       font-size: 17px;
       background:
-        radial-gradient(560px 380px at 94% -6%, rgba(147, 197, 253, 0.55), rgba(147, 197, 253, 0) 70%),
-        radial-gradient(520px 420px at 98% 106%, rgba(165, 180, 252, 0.5), rgba(165, 180, 252, 0) 70%),
-        radial-gradient(420px 300px at -6% 108%, rgba(191, 219, 254, 0.4), rgba(191, 219, 254, 0) 70%),
-        linear-gradient(165deg, #eef1ff 0%, #e3e9ff 38%, #dde8ff 70%, #e8efff 100%);
+        radial-gradient(700px 480px at 92% -8%, rgba(45, 212, 191, 0.45), rgba(45, 212, 191, 0) 70%),
+        radial-gradient(620px 460px at -8% 28%, rgba(99, 102, 241, 0.38), rgba(99, 102, 241, 0) 70%),
+        radial-gradient(560px 420px at 100% 100%, rgba(56, 189, 248, 0.38), rgba(56, 189, 248, 0) 70%),
+        radial-gradient(480px 360px at 0% 100%, rgba(167, 139, 250, 0.32), rgba(167, 139, 250, 0) 70%),
+        linear-gradient(165deg, #dbeafe 0%, #e0e7ff 40%, #cffafe 75%, #e0e7ff 100%);
       background-attachment: fixed;
       color: var(--text-primary);
       line-height: 1.5;
@@ -197,7 +222,8 @@
       backdrop-filter: blur(26px) saturate(2.0);
       border: 1px solid #dcdcdc;
       border-radius: 999px;
-      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.12);
+      /* Brilho na borda superior (foto 1): o vidro ganha aresta de luz. */
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 12px 32px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.12);
     }
 
     /* Ícones somente: o rótulo fica só em aria-label/title (acessibilidade). */
@@ -218,9 +244,11 @@
     }
     .nav-btn svg { width: 28px; height: 28px; flex-shrink: 0; }
     .nav-btn .icon-filled { display: none; }
-    .nav-btn:hover { background-color: #f5f5f5; }
+    /* Item ativo em pill de vidro (foto 1): pill mais clara atrás do
+       ícone, não cinza sólido. */
+    .nav-btn:hover { background-color: var(--glass-active); }
     .nav-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-    .nav-btn.active { background-color: var(--bg-active); box-shadow: none; }
+    .nav-btn.active { background-color: var(--glass-active); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
     .nav-btn.active .icon-outline { display: none; }
     .nav-btn.active .icon-filled { display: block; }
 
@@ -240,7 +268,7 @@
       -webkit-backdrop-filter: blur(26px) saturate(2.0);
       backdrop-filter: blur(26px) saturate(2.0);
       border: 1px solid #d5d8de;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.10);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 8px 24px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.10);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -258,6 +286,8 @@
     .menu-backdrop {
       position: fixed; inset: 0;
       background: rgba(15, 23, 42, 0.28);
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
       z-index: 60; display: none;
     }
     .menu-backdrop.open { display: block; }
@@ -279,11 +309,14 @@
       backdrop-filter: blur(26px) saturate(2.0);
       border: 1px solid #dcdcdc;
       border-radius: 20px;
-      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.26);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 16px 40px rgba(15, 23, 42, 0.26);
       padding: 8px;
       display: none;
     }
     .two-line-menu.open { display: block; animation: fadeIn 0.18s ease; }
+    /* Divisória entre grupos do menu (foto 4). */
+    .menu-divider { height: 1px; background: rgba(15, 23, 42, 0.10); margin: 6px 8px; }
+    [data-theme="escuro"] .menu-divider { background: rgba(255, 255, 255, 0.14); }
     .two-line-menu .menu-title {
       font-size: 13px; font-weight: 700; color: var(--text-secondary);
       text-transform: uppercase; letter-spacing: 0.04em;
@@ -297,7 +330,7 @@
       padding: 12px 16px; border-radius: 14px;
       color: var(--text-primary);
     }
-    .menu-item:hover { background: #f5f5f5; }
+    .menu-item:hover { background: var(--glass-active); }
     .menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
     .menu-item svg { width: 22px; height: 22px; flex-shrink: 0; color: var(--text-secondary); }
     .menu-item .menu-lines { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -327,9 +360,14 @@
       min-width: 0;
     }
 
+    /* Header em vidro escuro com leve tingimento índigo (foto 1): o
+       gradiente índigo sólido vira vidro — o título continua branco. */
     .topbar {
-      background: linear-gradient(135deg, #4f46e5, #3730a3);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(30, 27, 75, 0.70);
+      -webkit-backdrop-filter: blur(26px) saturate(2.0);
+      backdrop-filter: blur(26px) saturate(2.0);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
       padding: 16px 28px;
       display: flex;
       align-items: center;
@@ -364,22 +402,36 @@
     /* HIG Accessibility: foco visível para navegação por teclado em TODOS
        os elementos interativos — botões, links, inputs, selects, itens do
        menu e células editáveis da tabela. */
-    .btn:focus-visible, .icon-btn:focus-visible, .oauth-btn:focus-visible, .auth-toggle:focus-visible, .auth-link:focus-visible, .modal-close:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .btn:focus-visible, .icon-btn:focus-visible, .oauth-btn:focus-visible, .auth-seg:focus-visible, .auth-link:focus-visible, .modal-close:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     td.cell-editable:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
     .btn svg { width: 17px; height: 17px; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-hover); }
-    .btn-outline { background: var(--bg-card); color: var(--text-primary); border-color: var(--border); }
-    .btn-outline:hover { background: var(--bg-hover); border-color: #cbd5e1; }
+    /* Botão primário em pill escuro e brilhante (foto 3): quase preto/
+       azul-marinho com highlight no topo — não mais o índigo sólido. */
+    .btn-primary {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 55%, #020617 100%);
+      color: #fff; border-color: rgba(255, 255, 255, 0.25); border-radius: 999px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 20px rgba(15, 23, 42, 0.35);
+    }
+    .btn-primary:hover { background: linear-gradient(180deg, #334155 0%, #1e293b 55%, #0f172a 100%); }
+    /* Botão secundário em pill de vidro claro. */
+    .btn-outline {
+      background: var(--glass-btn); color: var(--text-primary); border-color: var(--glass-btn-border);
+      -webkit-backdrop-filter: blur(16px) saturate(1.8);
+      backdrop-filter: blur(16px) saturate(1.8);
+      border-radius: 999px;
+      box-shadow: var(--glass-inset), 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+    .btn-outline:hover { background: var(--glass-bg); border-color: var(--glass-border); }
     /* HIG: branco sobre #ef4444 tinha 3,76:1 (abaixo de 4,5:1); #dc2626
        tem 4,83:1 e o hover #b91c1c tem 6,47:1. */
-    .btn-danger { background: #dc2626; color: #fff; }
+    /* Perigo continua distinguível (vermelho sólido), só com brilho. */
+    .btn-danger { background: #dc2626; color: #fff; border-radius: 999px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 16px rgba(220, 38, 38, 0.30); }
     .btn-danger:hover { background: #b91c1c; }
     /* HIG: alvo de toque mínimo 44x44pt — o btn-sm tinha ~28px de altura
        (paginação no desktop e Fechar do bloco de erros). */
-    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; min-height: 44px; }
-    /* Botão "Ver todos" do card de Últimos Registros: pill, como na foto. */
-    .btn-pill { border-radius: 999px; padding: 8px 16px; font-size: 13px; background: var(--bg-app); border-color: transparent; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 999px; min-height: 44px; }
+    /* Botão "Ver todos" do card de Últimos Registros: pill de vidro. */
+    .btn-pill { border-radius: 999px; padding: 8px 16px; font-size: 13px; background: var(--glass-btn); border-color: var(--glass-btn-border); }
 
     /* Alvos de toque sem delay de duplo toque no celular. */
     .btn, .nav-btn, .fab-menu, .menu-item, .icon-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -400,11 +452,17 @@
       margin-bottom: 24px;
     }
 
+    /* Liquid Glass em TODA a página (fotos de referência): cards
+       translúcidos + blur + borda clara + brilho na borda superior
+       (inset). A primeira linha sólida é o fallback sem backdrop-filter. */
     .card {
       background: var(--bg-card);
-      border: 1px solid var(--border);
+      background: var(--glass-bg);
+      -webkit-backdrop-filter: blur(26px) saturate(2.0);
+      backdrop-filter: blur(26px) saturate(2.0);
+      border: 1px solid var(--glass-border);
       border-radius: var(--radius);
-      box-shadow: var(--shadow);
+      box-shadow: var(--glass-inset), var(--shadow);
     }
 
     /* Card KPI: ícone em quadrado com gradiente azul à esquerda, texto
@@ -414,7 +472,7 @@
       display: flex; flex-direction: row; align-items: center; gap: 16px;
       position: relative; overflow: hidden;
       border-radius: 24px;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05);
+      box-shadow: var(--glass-inset), 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05);
     }
     .kpi-card::after {
       content: "";
@@ -424,15 +482,20 @@
       opacity: 0.65;
       pointer-events: none;
     }
+    /* Ícone do KPI em vidro (fotos 1 e 6): sem bloco índigo sólido — o
+       índigo fica só na tinta do ícone, sobre o vidro fosco. */
     .kpi-icon {
       width: 56px; height: 56px; border-radius: 16px;
-      background: linear-gradient(135deg, #60a5fa, #4f46e5);
+      background: var(--glass-btn);
+      -webkit-backdrop-filter: blur(12px) saturate(1.8);
+      backdrop-filter: blur(12px) saturate(1.8);
+      border: 1px solid var(--glass-btn-border);
       display: flex; align-items: center; justify-content: center;
       flex-shrink: 0;
-      box-shadow: 0 6px 14px rgba(79, 70, 229, 0.35);
+      box-shadow: var(--glass-inset), 0 4px 12px rgba(15, 23, 42, 0.10);
       position: relative; z-index: 1;
     }
-    .kpi-icon svg { width: 28px; height: 28px; color: #ffffff; }
+    .kpi-icon svg { width: 28px; height: 28px; color: var(--primary-text); }
     .kpi-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; z-index: 1; }
     .kpi-title { font-size: 14px; color: var(--text-secondary); font-weight: 500; }
     .kpi-value { font-size: clamp(20px, 2.4vw, 26px); font-weight: 800; overflow-wrap: anywhere; }
@@ -441,23 +504,26 @@
     .kpi-sub::before { content: ""; width: 3px; height: 14px; border-radius: 2px; background: #3b82f6; flex-shrink: 0; }
 
     .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
-    .chart-card { padding: 20px; border-radius: 24px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05); }
+    .chart-card { padding: 20px; border-radius: 24px; box-shadow: var(--glass-inset), 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05); }
     .card-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
     .card-header-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    /* Quadrado com gradiente azul dos cabeçalhos (gráficos e recentes). */
+    /* Ícone do cabeçalho do card em vidro, como o do KPI. */
     .card-icon {
       width: 48px; height: 48px; border-radius: 14px;
-      background: linear-gradient(135deg, #60a5fa, #4f46e5);
+      background: var(--glass-btn);
+      -webkit-backdrop-filter: blur(12px) saturate(1.8);
+      backdrop-filter: blur(12px) saturate(1.8);
+      border: 1px solid var(--glass-btn-border);
       display: flex; align-items: center; justify-content: center;
       flex-shrink: 0;
-      box-shadow: 0 6px 14px rgba(79, 70, 229, 0.3);
+      box-shadow: var(--glass-inset), 0 4px 12px rgba(15, 23, 42, 0.10);
     }
-    .card-icon svg { width: 24px; height: 24px; color: #ffffff; }
+    .card-icon svg { width: 24px; height: 24px; color: var(--primary-text); }
     .card-title { font-size: 16px; font-weight: 700; }
     .card-subtitle { font-size: 13px; color: var(--text-muted); }
-    /* Caixa interna cinza-clara do estado vazio dos gráficos. */
+    /* Caixa interna do estado vazio dos gráficos: vidro mais leve. */
     .chart-empty {
-      background: var(--bg-app); border-radius: 16px; padding: 32px 16px;
+      background: var(--glass-inner); border-radius: 16px; padding: 32px 16px;
       display: flex; flex-direction: column; align-items: center; gap: 10px;
       color: var(--text-secondary); text-align: center; font-size: 14px;
     }
@@ -483,9 +549,11 @@
        E-mail tinha altura/padding/borda. Incluído aqui para os dois
        inputs terem exatamente o mesmo estilo. */
     input[type="text"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"], select {
-      width: 100%; padding: 12px; border: 1px solid var(--border);
+      width: 100%; padding: 12px; border: 1px solid var(--glass-btn-border);
       border-radius: 12px; font-size: 14px; font-family: inherit;
       color: var(--text-primary); background: var(--bg-input);
+      -webkit-backdrop-filter: blur(12px) saturate(1.8);
+      backdrop-filter: blur(12px) saturate(1.8);
     }
     .input-group input { padding-left: 36px; }
     .toolbar-filters select { width: auto; min-width: 165px; }
@@ -537,14 +605,16 @@
 
     .actions-cell { display: flex; gap: 8px; }
     .icon-btn {
-      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-secondary);
+      background: var(--glass-btn); border: 1px solid var(--glass-btn-border); color: var(--text-secondary);
+      -webkit-backdrop-filter: blur(12px) saturate(1.8);
+      backdrop-filter: blur(12px) saturate(1.8);
       padding: 6px 8px; border-radius: 7px; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
       /* HIG: alvo de toque mínimo 44x44pt — no desktop o icon-btn tinha
          ~29px de altura (no celular já era 44px pela regra responsiva). */
       min-width: 44px; min-height: 44px;
     }
-    .icon-btn:hover { background: var(--bg-app); color: var(--text-primary); }
+    .icon-btn:hover { background: var(--glass-active); color: var(--text-primary); }
     .icon-btn.delete:hover { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
     .icon-btn svg { width: 15px; height: 15px; }
 
@@ -569,10 +639,20 @@
 
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
       display: none; align-items: center; justify-content: center; z-index: 90; padding: 16px;
     }
     .modal-backdrop.open { display: flex; }
-    .modal { background: var(--bg-card); border-radius: var(--radius); max-width: 420px; width: 100%; padding: 24px; box-shadow: var(--shadow-lg); position: relative; }
+    /* Modal em vidro fosco (foto 4). */
+    .modal {
+      background: var(--bg-card); background: var(--glass-bg);
+      -webkit-backdrop-filter: blur(26px) saturate(2.0);
+      backdrop-filter: blur(26px) saturate(2.0);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius); max-width: 420px; width: 100%; padding: 24px;
+      box-shadow: var(--glass-inset), var(--shadow-lg); position: relative;
+    }
     .modal h3 { font-size: 17px; margin-bottom: 8px; }
     .modal p { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 12px; }
@@ -599,10 +679,14 @@
     #import-preview-erros ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-secondary); max-height: 110px; overflow-y: auto; }
 
     .toast-container { position: fixed; bottom: calc(var(--tabbar-height) + 108px + env(safe-area-inset-bottom, 0px)); right: 24px; z-index: 80; display: flex; flex-direction: column; gap: 10px; }
+    /* Toast em vidro escuro (foto 6). */
     .toast {
-      background: var(--bg-dark); color: #fff; padding: 12px 18px;
+      background: rgba(15, 23, 42, 0.75); color: #fff; padding: 12px 18px;
+      -webkit-backdrop-filter: blur(20px) saturate(1.8);
+      backdrop-filter: blur(20px) saturate(1.8);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 10px; font-size: 14px; font-weight: 500;
-      box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 10px;
+      box-shadow: var(--glass-inset), var(--shadow-lg); display: flex; align-items: center; gap: 10px;
     }
 
     /* ============ Responsivo (design Instagram preservado em todas as faixas) ============ */
@@ -714,7 +798,7 @@
     .auth-brand .brand-icon { width: 48px; height: 48px; font-size: 18px; border-radius: 14px; }
     .auth-title { font-size: 22px; font-weight: 700; }
     .auth-subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
-    .oauth-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); cursor: pointer; min-height: 48px; }
+    .oauth-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--glass-btn); border: 1px solid var(--glass-btn-border); border-radius: 14px; padding: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); cursor: pointer; min-height: 48px; -webkit-backdrop-filter: blur(16px) saturate(1.8); backdrop-filter: blur(16px) saturate(1.8); box-shadow: var(--glass-inset), 0 2px 8px rgba(15, 23, 42, 0.08); }
     .oauth-btn svg { width: 20px; height: 20px; flex-shrink: 0; }
     .oauth-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .oauth-btn + .oauth-btn { margin-top: 10px; }
@@ -722,11 +806,27 @@
     .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
     .auth-error { display: none; color: var(--danger-text); background: var(--danger-bg); border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
     .auth-error.show { display: block; }
-    /* HIG: links usam --primary-text (no escuro o índigo puro tem só
-       3,27:1 sobre o card); alvo mínimo 44px de altura (era ~37px e
-       ~29px). */
-    .auth-toggle { background: none; border: none; color: var(--primary-text); font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
-    .auth-toggle-row { text-align: center; margin-top: 8px; color: var(--text-secondary); font-size: 14px; }
+    /* Controle segmentado em pill de vidro (foto 2): Entrar | Criar conta.
+       A opção ativa é uma pill de vidro mais marcada dentro do trilho. */
+    .auth-segmented {
+      display: flex; gap: 4px; padding: 4px; margin-top: 16px;
+      border-radius: 999px; background: var(--glass-btn);
+      -webkit-backdrop-filter: blur(16px) saturate(1.8);
+      backdrop-filter: blur(16px) saturate(1.8);
+      border: 1px solid var(--glass-btn-border);
+      box-shadow: var(--glass-inset), 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+    .auth-seg {
+      flex: 1; min-height: 44px; border: none; background: transparent;
+      border-radius: 999px; font-size: 15px; font-weight: 600;
+      color: var(--text-secondary); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .auth-seg.active {
+      background: var(--glass-active); color: var(--text-primary);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 2px 8px rgba(15, 23, 42, 0.12);
+    }
     .auth-link { background: none; border: none; color: var(--primary-text); font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px 8px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
     .auth-link:disabled { opacity: 0.5; cursor: not-allowed; }
     #verify-code { letter-spacing: 8px; font-size: 22px; text-align: center; font-weight: 700; }
@@ -785,9 +885,11 @@
           <button type="submit" class="btn btn-primary" id="btn-auth-submit" style="flex: 1;">Entrar</button>
         </div>
       </form>
-      <p class="auth-toggle-row"><span id="auth-toggle-text">Não tem conta?</span>
-        <button class="auth-toggle" id="btn-auth-toggle" type="button">Criar conta</button>
-      </p>
+      <!-- Controle segmentado em pill de vidro (foto 2): Entrar | Criar conta. -->
+      <div class="auth-segmented" role="tablist" aria-label="Entrar ou criar conta">
+        <button class="auth-seg active" id="seg-login" type="button" role="tab" aria-selected="true">Entrar</button>
+        <button class="auth-seg" id="seg-cadastro" type="button" role="tab" aria-selected="false">Criar conta</button>
+      </div>
     </div>
 
     <div class="card auth-card" id="verify-screen" style="display: none;">
@@ -887,7 +989,7 @@
           </div>
         </div>
 
-        <div class="card" style="border-radius: 24px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05);">
+        <div class="card" style="border-radius: 24px;">
           <div class="card-header" style="padding: 20px 22px 0 22px;">
             <div class="card-header-main">
               <div class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
@@ -1071,6 +1173,7 @@
       </span>
     </button>
     <input type="file" id="import-csv-input" accept=".csv,text/csv" hidden />
+    <div class="menu-divider" aria-hidden="true"></div>
     <button class="menu-item" id="btn-tema" role="menuitem" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       <span class="menu-lines">
@@ -1079,6 +1182,7 @@
       </span>
       <span class="theme-switch" id="tema-switch" aria-hidden="true"></span>
     </button>
+    <div class="menu-divider" aria-hidden="true"></div>
     <button class="menu-item" id="btn-logout" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
       <span class="menu-lines">
@@ -1086,6 +1190,7 @@
         <span class="menu-line-2" id="auth-user-email">Encerrar a sessão atual</span>
       </span>
     </button>
+    <div class="menu-divider" aria-hidden="true"></div>
     <div class="menu-item" role="menuitem">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
       <span class="menu-lines">
@@ -1317,7 +1422,7 @@
 
       container.innerHTML = `
         <svg width="170" height="170" viewBox="0 0 170 170">
-          <circle cx="85" cy="85" r="${radius}" fill="transparent" style="stroke: var(--bg-app);" stroke-width="22" />
+          <circle cx="85" cy="85" r="${radius}" fill="transparent" style="stroke: var(--glass-inner);" stroke-width="22" />
           ${circlesSVG}
           <text x="85" y="81" text-anchor="middle" font-size="22" font-weight="700" class="donut-total">${total}</text>
           <text x="85" y="99" text-anchor="middle" font-size="11" class="donut-label">registros</text>
@@ -1346,7 +1451,7 @@
                     <span style="font-weight: 600; color: var(--text-secondary);">${escapeHTML(s.status)}</span>
                     <strong>${formatBRL(s.totalValor)}</strong>
                   </div>
-                  <div style="height: 12px; background: var(--bg-app); border-radius: 99px; overflow: hidden;">
+                  <div style="height: 12px; background: var(--glass-inner); border-radius: 99px; overflow: hidden;">
                     <div style="height: 100%; width: ${widthPct}%; background: ${color}; border-radius: 99px; transition: width 0.35s ease;"></div>
                   </div>
                 </div>
@@ -2063,13 +2168,20 @@
       el.classList.add("show");
     }
 
-    document.getElementById("btn-auth-toggle").addEventListener("click", () => {
-      authMode = authMode === "login" ? "registrar" : "login";
+    /* Segmentado Entrar | Criar conta (foto 2): o mesmo modo de antes,
+       só com dois botões em vez de um link que trocava o texto. */
+    function setAuthMode(mode) {
+      authMode = mode;
       document.getElementById("btn-auth-submit").textContent = authMode === "login" ? "Entrar" : "Criar conta";
-      document.getElementById("auth-toggle-text").textContent = authMode === "login" ? "Não tem conta?" : "Já tem conta?";
-      document.getElementById("btn-auth-toggle").textContent = authMode === "login" ? "Criar conta" : "Entrar";
+      document.getElementById("seg-login").classList.toggle("active", authMode === "login");
+      document.getElementById("seg-login").setAttribute("aria-selected", authMode === "login");
+      document.getElementById("seg-cadastro").classList.toggle("active", authMode === "registrar");
+      document.getElementById("seg-cadastro").setAttribute("aria-selected", authMode === "registrar");
       document.getElementById("login-erro").classList.remove("show");
-    });
+    }
+
+    document.getElementById("seg-login").addEventListener("click", () => setAuthMode("login"));
+    document.getElementById("seg-cadastro").addEventListener("click", () => setAuthMode("registrar"));
 
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
