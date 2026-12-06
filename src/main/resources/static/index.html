@@ -57,10 +57,10 @@
     /* ============ Modo escuro ============
        O modo claro é o :root acima e não muda. O escuro sobrescreve as
        variáveis de cor e algumas regras com cores fixas (abaixo, no bloco
-       "[data-theme="dark"] ..."). O header índigo escuro fica igual nos
+       "[data-theme="escuro"] ..."). O header índigo escuro fica igual nos
        dois modos. A troca é instantânea: o atributo data-theme no <html>
        é lido pelo script no <head> e pelo alternador no menu. */
-    [data-theme="dark"] {
+    [data-theme="escuro"] {
       --bg-app: #0f172a;
       --bg-card: #1e293b;
       --bg-hover: #273449;
@@ -88,7 +88,7 @@
 
     /* Fundo escuro: mesmo desenho do claro (blobs + gradiente), bem mais
        fracos sobre o slate #0f172a. */
-    [data-theme="dark"] body {
+    [data-theme="escuro"] body {
       background:
         radial-gradient(560px 380px at 94% -6%, rgba(59, 130, 246, 0.16), rgba(59, 130, 246, 0) 70%),
         radial-gradient(520px 420px at 98% 106%, rgba(99, 102, 241, 0.14), rgba(99, 102, 241, 0) 70%),
@@ -97,30 +97,30 @@
     }
 
     /* Regras com cores fixas no claro que precisam de variante escura. */
-    [data-theme="dark"] .tabbar { border-color: var(--border); }
-    [data-theme="dark"] .nav-btn { color: var(--text-primary); }
-    [data-theme="dark"] .nav-btn:hover { background-color: var(--bg-hover); }
-    [data-theme="dark"] .fab-menu { border-color: var(--border); color: var(--text-primary); }
-    [data-theme="dark"] .two-line-menu { border-color: var(--border); }
-    [data-theme="dark"] .menu-item:hover { background: var(--bg-hover); }
-    [data-theme="dark"] .menu-backdrop { background: rgba(0, 0, 0, 0.6); }
-    [data-theme="dark"] .btn-outline:hover { border-color: var(--border); }
-    [data-theme="dark"] .header-count { background: var(--primary-light); border-color: #4338ca; color: #c7d2fe; }
-    [data-theme="dark"] .icon-btn.delete:hover { border-color: #7f1d1d; }
-    [data-theme="dark"] .toast { background: #334155; border: 1px solid #475569; color: #f1f5f9; }
-    [data-theme="dark"] .theme-switch { background: #475569; }
-    [data-theme="dark"] .kpi-card { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
-    [data-theme="dark"] .chart-card { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
+    [data-theme="escuro"] .tabbar { border-color: var(--border); }
+    [data-theme="escuro"] .nav-btn { color: var(--text-primary); }
+    [data-theme="escuro"] .nav-btn:hover { background-color: var(--bg-hover); }
+    [data-theme="escuro"] .fab-menu { border-color: var(--border); color: var(--text-primary); }
+    [data-theme="escuro"] .two-line-menu { border-color: var(--border); }
+    [data-theme="escuro"] .menu-item:hover { background: var(--bg-hover); }
+    [data-theme="escuro"] .menu-backdrop { background: rgba(0, 0, 0, 0.6); }
+    [data-theme="escuro"] .btn-outline:hover { border-color: var(--border); }
+    [data-theme="escuro"] .header-count { background: var(--primary-light); border-color: #4338ca; color: #c7d2fe; }
+    [data-theme="escuro"] .icon-btn.delete:hover { border-color: #7f1d1d; }
+    [data-theme="escuro"] .toast { background: #334155; border: 1px solid #475569; color: #f1f5f9; }
+    [data-theme="escuro"] .theme-switch { background: #475569; }
+    [data-theme="escuro"] .kpi-card { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
+    [data-theme="escuro"] .chart-card { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25); }
     /* Onda do card KPI: azul mais escuro no modo escuro. */
-    [data-theme="dark"] .kpi-card::after {
+    [data-theme="escuro"] .kpi-card::after {
       background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 72'%3E%3Cpath d='M0 46 Q 35 14 75 40 T 150 34 L 150 72 L 0 72 Z' fill='%231e40af'/%3E%3C/svg%3E") no-repeat center / cover;
       opacity: 0.45;
     }
     /* Textos do donut (gerados em JS com cores fixas no claro). */
     .donut-total { fill: #0f172a; }
     .donut-label { fill: #64748b; }
-    [data-theme="dark"] .donut-total { fill: var(--text-primary); }
-    [data-theme="dark"] .donut-label { fill: var(--text-muted); }
+    [data-theme="escuro"] .donut-total { fill: var(--text-primary); }
+    [data-theme="escuro"] .donut-label { fill: var(--text-muted); }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
