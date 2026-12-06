@@ -26,9 +26,15 @@
       --bg-dark-hover: #1e293b;
       --text-primary: #0f172a;
       --text-secondary: #475569;
-      --text-muted: #94a3b8;
+      /* HIG: texto pequeno precisa de 4,5:1 (WCAG AA). O muted antigo
+         #94a3b8 tinha 2,56:1 sobre branco; #5b6b80 tem 5,44:1 no branco,
+         4,97:1 no bg-app e 4,87:1 no primary-light. */
+      --text-muted: #5b6b80;
       --border: #e2e8f0;
       --primary: #4f46e5;
+      /* Cor de destaque para TEXTO interativo (links). No escuro o índigo
+         puro é escuro demais sobre o card (3,27:1); ver --primary-text. */
+      --primary-text: #4f46e5;
       --primary-hover: #4338ca;
       --primary-light: #eef2ff;
       --success: #10b981;
@@ -68,9 +74,16 @@
       --bg-active: #334155;
       --text-primary: #f1f5f9;
       --text-secondary: #cbd5e1;
+      /* Muted escuro mantido: #94a3b8 tem 5,71:1 sobre o card #1e293b e
+         6,96:1 sobre o fundo #0f172a — já passa em 4,5:1. */
       --text-muted: #94a3b8;
       --border: #334155;
-      --primary: #6366f1;
+      /* HIG: branco sobre #6366f1 tinha 4,47:1 (abaixo de 4,5:1);
+         #5b5ee9 tem 4,97:1. */
+      --primary: #5b5ee9;
+      /* Texto interativo no escuro: índigo claro #a5b4fc, 7,34:1 sobre o
+         card #1e293b e 8,96:1 sobre o fundo #0f172a. */
+      --primary-text: #a5b4fc;
       --primary-hover: #4f46e5;
       --primary-light: #312e81;
       --success-bg: #052e16;
@@ -97,11 +110,13 @@
     }
 
     /* Regras com cores fixas no claro que precisam de variante escura. */
-    [data-theme="escuro"] .tabbar { border-color: var(--border); }
+    /* HIG Materials: a tab bar usa Liquid Glass regular também no escuro
+       (fundo translúcido + blur), com o mesmo tratamento do claro. */
+    [data-theme="escuro"] .tabbar { border-color: var(--border); background: rgba(30, 41, 59, 0.82); }
     [data-theme="escuro"] .nav-btn { color: var(--text-primary); }
     [data-theme="escuro"] .nav-btn:hover { background-color: var(--bg-hover); }
-    [data-theme="escuro"] .fab-menu { border-color: var(--border); color: var(--text-primary); }
-    [data-theme="escuro"] .two-line-menu { border-color: var(--border); }
+    [data-theme="escuro"] .fab-menu { border-color: var(--border); color: var(--text-primary); background: rgba(30, 41, 59, 0.82); }
+    [data-theme="escuro"] .two-line-menu { border-color: var(--border); background: rgba(30, 41, 59, 0.82); }
     [data-theme="escuro"] .menu-item:hover { background: var(--bg-hover); }
     [data-theme="escuro"] .menu-backdrop { background: rgba(0, 0, 0, 0.6); }
     [data-theme="escuro"] .btn-outline:hover { border-color: var(--border); }
@@ -133,7 +148,11 @@
        lavanda/azul-claro com blobs azul-claros nos cantos (topo direito
        e base direita), só com CSS — nenhum asset externo. */
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      /* HIG Typography: uma só família — a pilha do sistema (SF no
+         Apple, Segoe/Roboto no resto; sem baixar a SF Pro, que não é
+         distribuível). Corpo em 17px, o tamanho padrão do iOS. */
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 17px;
       background:
         radial-gradient(560px 380px at 94% -6%, rgba(147, 197, 253, 0.55), rgba(147, 197, 253, 0) 70%),
         radial-gradient(520px 420px at 98% 106%, rgba(165, 180, 252, 0.5), rgba(165, 180, 252, 0) 70%),
@@ -147,8 +166,11 @@
     }
 
     /* Floating bottom navigation bar estilo Instagram (foto 1):
-       pill branca sólida, larga, flutuante, ícones pretos, sem rótulo
-       visível. O item ativo ganha uma pill cinza-clara atrás do ícone. */
+       pill larga, flutuante, ícones pretos, sem rótulo visível. O item
+       ativo ganha uma pill cinza-clara atrás do ícone. HIG Materials:
+       a tab bar é Liquid Glass regular — fundo translúcido + blur +
+       saturação flutuando sobre o conteúdo (a primeira linha sólida é
+       o fallback para navegadores sem backdrop-filter). */
     .tabbar {
       position: fixed;
       left: 50%;
@@ -163,6 +185,9 @@
       min-height: 76px;
       padding: 10px 18px;
       background: var(--bg-card);
+      background: rgba(255, 255, 255, 0.82);
+      -webkit-backdrop-filter: blur(20px) saturate(1.8);
+      backdrop-filter: blur(20px) saturate(1.8);
       border: 1px solid #e8e8e8;
       border-radius: 999px;
       box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
@@ -204,6 +229,9 @@
       height: 60px;
       border-radius: 50%;
       background: var(--bg-card);
+      background: rgba(255, 255, 255, 0.82);
+      -webkit-backdrop-filter: blur(20px) saturate(1.8);
+      backdrop-filter: blur(20px) saturate(1.8);
       border: 1px solid #e5e7eb;
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08);
       display: flex;
@@ -237,6 +265,9 @@
       max-height: calc(100dvh - 230px);
       overflow-y: auto;
       background: var(--bg-card);
+      background: rgba(255, 255, 255, 0.86);
+      -webkit-backdrop-filter: blur(20px) saturate(1.8);
+      backdrop-filter: blur(20px) saturate(1.8);
       border: 1px solid #e8e8e8;
       border-radius: 20px;
       box-shadow: 0 16px 40px rgba(15, 23, 42, 0.2);
@@ -247,14 +278,14 @@
     .two-line-menu .menu-title {
       font-size: 13px; font-weight: 700; color: var(--text-secondary);
       text-transform: uppercase; letter-spacing: 0.04em;
-      padding: 10px 14px 6px;
+      padding: 12px 16px 8px;
     }
     .menu-item {
       width: 100%;
       display: flex; align-items: center; gap: 12px;
       text-align: left;
       background: transparent; border: none; cursor: pointer;
-      padding: 12px 14px; border-radius: 14px;
+      padding: 12px 16px; border-radius: 14px;
       color: var(--text-primary);
     }
     .menu-item:hover { background: #f5f5f5; }
@@ -290,7 +321,7 @@
     .topbar {
       background: linear-gradient(135deg, #4f46e5, #3730a3);
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-      padding: 14px 28px;
+      padding: 16px 28px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -315,21 +346,29 @@
 
     .btn {
       display: inline-flex; align-items: center; justify-content: center;
-      gap: 8px; padding: 10px 16px; border-radius: 12px;
+      gap: 8px; padding: 12px 16px; border-radius: 12px;
       font-size: 14px; font-weight: 600;
       border: 1px solid transparent; cursor: pointer;
       transition: all 0.15s ease; white-space: nowrap;
       min-height: 44px;
     }
-    .btn:focus-visible, .icon-btn:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    /* HIG Accessibility: foco visível para navegação por teclado em TODOS
+       os elementos interativos — botões, links, inputs, selects, itens do
+       menu e células editáveis da tabela. */
+    .btn:focus-visible, .icon-btn:focus-visible, .oauth-btn:focus-visible, .auth-toggle:focus-visible, .auth-link:focus-visible, .modal-close:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    td.cell-editable:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
     .btn svg { width: 17px; height: 17px; }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover { background: var(--primary-hover); }
     .btn-outline { background: var(--bg-card); color: var(--text-primary); border-color: var(--border); }
     .btn-outline:hover { background: var(--bg-hover); border-color: #cbd5e1; }
-    .btn-danger { background: var(--danger); color: #fff; }
-    .btn-danger:hover { background: #dc2626; }
-    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; }
+    /* HIG: branco sobre #ef4444 tinha 3,76:1 (abaixo de 4,5:1); #dc2626
+       tem 4,83:1 e o hover #b91c1c tem 6,47:1. */
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    /* HIG: alvo de toque mínimo 44x44pt — o btn-sm tinha ~28px de altura
+       (paginação no desktop e Fechar do bloco de erros). */
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; min-height: 44px; }
     /* Botão "Ver todos" do card de Últimos Registros: pill, como na foto. */
     .btn-pill { border-radius: 999px; padding: 8px 16px; font-size: 13px; background: var(--bg-app); border-color: transparent; }
 
@@ -348,7 +387,7 @@
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 18px;
+      gap: 16px;
       margin-bottom: 24px;
     }
 
@@ -362,7 +401,7 @@
     /* Card KPI: ícone em quadrado com gradiente azul à esquerda, texto
        à direita, e uma onda azul bem sutil no canto inferior direito. */
     .kpi-card {
-      padding: 22px 20px;
+      padding: 20px;
       display: flex; flex-direction: row; align-items: center; gap: 16px;
       position: relative; overflow: hidden;
       border-radius: 24px;
@@ -392,9 +431,9 @@
     .kpi-sub { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
     .kpi-sub::before { content: ""; width: 3px; height: 14px; border-radius: 2px; background: #3b82f6; flex-shrink: 0; }
 
-    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
-    .chart-card { padding: 22px; border-radius: 24px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05); }
-    .card-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .chart-card { padding: 20px; border-radius: 24px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05); }
+    .card-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
     .card-header-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
     /* Quadrado com gradiente azul dos cabeçalhos (gráficos e recentes). */
     .card-icon {
@@ -413,18 +452,20 @@
       display: flex; flex-direction: column; align-items: center; gap: 10px;
       color: var(--text-secondary); text-align: center; font-size: 14px;
     }
-    .chart-empty svg { width: 28px; height: 28px; color: #94a3b8; }
+    /* Ícones de estado vazio seguem --text-muted (o cinza fixo #94a3b8
+       tinha só 2,56:1 sobre branco no claro). */
+    .chart-empty svg { width: 28px; height: 28px; color: var(--text-muted); }
     .recent-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--text-muted); text-align: center; padding: 28px 16px; }
-    .recent-empty svg { width: 30px; height: 30px; color: #94a3b8; }
+    .recent-empty svg { width: 30px; height: 30px; color: var(--text-muted); }
 
-    .donut-layout { display: flex; align-items: center; justify-content: space-around; gap: 20px; flex-wrap: wrap; }
+    .donut-layout { display: flex; align-items: center; justify-content: space-around; gap: 16px; flex-wrap: wrap; }
     .legend-list { display: flex; flex-direction: column; gap: 12px; min-width: 180px; }
     .legend-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
     .legend-left { display: flex; align-items: center; gap: 8px; font-weight: 500; }
     .legend-dot { width: 10px; height: 10px; border-radius: 99px; }
 
-    .toolbar { padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
-    .toolbar-filters { display: flex; flex-wrap: wrap; gap: 10px; flex: 1; }
+    .toolbar { padding: 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+    .toolbar-filters { display: flex; flex-wrap: wrap; gap: 12px; flex: 1; }
     .input-group { position: relative; flex: 1; min-width: 220px; max-width: 360px; }
     .input-group svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-muted); pointer-events: none; }
 
@@ -439,6 +480,9 @@
     }
     .input-group input { padding-left: 36px; }
     .toolbar-filters select { width: auto; min-width: 165px; }
+    /* Placeholder com a cor muted corrigida (opacity 1: sem ela o
+       navegador aplica ~0,54 e o contraste real cai pela metade). */
+    input::placeholder { color: var(--text-muted); opacity: 1; }
     input:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
 
     .table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
@@ -446,9 +490,9 @@
     thead th {
       background: var(--bg-hover); color: var(--text-secondary);
       font-weight: 600; font-size: 12px; text-transform: uppercase;
-      padding: 13px 18px; border-bottom: 1px solid var(--border); white-space: nowrap;
+      padding: 12px 16px; border-bottom: 1px solid var(--border); white-space: nowrap;
     }
-    tbody td { padding: 14px 18px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tbody td { padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
     tbody tr:hover { background: var(--bg-hover); }
 
     /* Edição inline na tabela (estilo Excel): um clique na célula abre o
@@ -458,14 +502,18 @@
     td.cell-editable { cursor: text; }
     td.cell-editable:hover { background: var(--bg-hover); }
     input.cell-input, select.cell-input {
-      width: 100%; min-width: 0; padding: 8px 10px;
+      width: 100%; min-width: 0; padding: 10px 12px;
       border: 1.5px solid var(--primary); border-radius: 8px;
       font-size: 14px; font-family: inherit;
       color: var(--text-primary); background: var(--bg-input);
+      /* HIG: campo editável com altura efetiva de 44px (era ~40px). */
+      min-height: 44px;
     }
     input.cell-input.cell-input-error, select.cell-input.cell-input-error { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18); }
-    .cell-input-error-msg { font-size: 12px; color: var(--danger); margin-top: 4px; }
-    .edit-hint { font-size: 12px; color: var(--text-muted); padding: 10px 20px 0; }
+    /* HIG: a mensagem de erro usava --danger (#ef4444, 3,76:1 sobre
+       branco); --danger-text (#991b1b) tem 8,31:1. */
+    .cell-input-error-msg { font-size: 12px; color: var(--danger-text); margin-top: 4px; }
+    .edit-hint { font-size: 12px; color: var(--text-muted); padding: 12px 20px 0; }
     tbody tr:last-child td { border-bottom: none; }
 
     .client-name { font-weight: 600; }
@@ -478,44 +526,57 @@
     .badge-Negociacao { background: var(--info-bg); color: var(--info-text); }
     .badge-Cancelada { background: var(--danger-bg); color: var(--danger-text); }
 
-    .actions-cell { display: flex; gap: 6px; }
+    .actions-cell { display: flex; gap: 8px; }
     .icon-btn {
       background: var(--bg-card); border: 1px solid var(--border); color: var(--text-secondary);
       padding: 6px 8px; border-radius: 7px; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
+      /* HIG: alvo de toque mínimo 44x44pt — no desktop o icon-btn tinha
+         ~29px de altura (no celular já era 44px pela regra responsiva). */
+      min-width: 44px; min-height: 44px;
     }
     .icon-btn:hover { background: var(--bg-app); color: var(--text-primary); }
     .icon-btn.delete:hover { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
     .icon-btn svg { width: 15px; height: 15px; }
 
     .table-footer {
-      padding: 14px 20px; background: var(--bg-hover); border-top: 1px solid var(--border);
+      padding: 16px 20px; background: var(--bg-hover); border-top: 1px solid var(--border);
       display: flex; justify-content: space-between; align-items: center;
-      font-size: 13px; color: var(--text-secondary); flex-wrap: wrap; gap: 10px;
+      font-size: 13px; color: var(--text-secondary); flex-wrap: wrap; gap: 12px;
     }
 
     .empty-state { text-align: center; padding: 48px 20px; color: var(--text-muted); }
-    .import-errors { margin: 12px 16px 0; padding: 12px 14px; border: 1px solid var(--warning); background: var(--warning-bg); border-radius: 10px; font-size: 13px; text-align: left; }
+    .import-errors { margin: 12px 16px 0; padding: 12px 16px; border: 1px solid var(--warning); background: var(--warning-bg); border-radius: 10px; font-size: 13px; text-align: left; }
     .import-errors-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
     .import-errors ul { margin: 0; padding-left: 18px; max-height: 160px; overflow-y: auto; }
     .import-errors li { margin: 2px 0; }
 
     .form-card { max-width: 720px; margin: 0 auto; padding: 28px; }
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 20px; }
-    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
+    .form-group { display: flex; flex-direction: column; gap: 8px; }
     .form-group.full { grid-column: 1 / -1; }
     .form-group label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
-    .form-actions { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 12px; }
+    .form-actions { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 12px; }
 
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
       display: none; align-items: center; justify-content: center; z-index: 90; padding: 16px;
     }
     .modal-backdrop.open { display: flex; }
-    .modal { background: var(--bg-card); border-radius: var(--radius); max-width: 420px; width: 100%; padding: 24px; box-shadow: var(--shadow-lg); }
+    .modal { background: var(--bg-card); border-radius: var(--radius); max-width: 420px; width: 100%; padding: 24px; box-shadow: var(--shadow-lg); position: relative; }
     .modal h3 { font-size: 17px; margin-bottom: 8px; }
     .modal p { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 12px; }
+    /* HIG: todo modal tem um botão de fechar visível (alternativa ao
+       gesto de tocar fora), com alvo de 44x44pt. */
+    .modal-close {
+      position: absolute; top: 8px; right: 8px;
+      width: 44px; height: 44px; border: none; border-radius: 50%;
+      background: transparent; color: var(--text-secondary);
+      font-size: 24px; line-height: 1; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .modal-close:hover { background: var(--bg-hover); color: var(--text-primary); }
 
     /* Pré-visualização da importação: modal mais largo com a tabela
        formatada (delimitador detectado, colunas e primeiras linhas). */
@@ -563,7 +624,7 @@
        automático do iOS ao focar), botões de ação em largura confortável, paginação
        com alvos de 48px e header com quebra segura. */
     @media (max-width: 640px) {
-      .topbar { flex-wrap: wrap; row-gap: 10px; }
+      .topbar { flex-wrap: wrap; row-gap: 12px; }
       .brand-text { display: none; }
       .content { padding: 16px 16px calc(var(--tabbar-height) + 48px); }
       .kpi-grid { gap: 12px; }
@@ -574,8 +635,8 @@
       .kpi-value { font-size: 19px; }
       .card-icon { width: 40px; height: 40px; border-radius: 12px; }
       .card-icon svg { width: 20px; height: 20px; }
-      .chart-card { padding: 18px; }
-      .toolbar { padding: 14px 16px; }
+      .chart-card { padding: 16px; }
+      .toolbar { padding: 16px; }
       .toolbar-filters { flex-direction: column; }
       .input-group { flex: 1 1 100%; min-width: 0; max-width: none; }
       .toolbar-filters select { width: 100%; min-width: 0; }
@@ -596,7 +657,7 @@
        (o valor em R$ não cabe em 2 colunas tão estreitas) e tab bar mais compacta. */
     @media (max-width: 400px) {
       .brand-icon { display: none; }
-      .topbar { padding: 10px 12px; gap: 10px; }
+      .topbar { padding: 12px; gap: 12px; }
       .btn { padding: 10px 12px; font-size: 13px; }
       .kpi-grid { grid-template-columns: 1fr; }
       .content { padding-left: 12px; padding-right: 12px; }
@@ -652,12 +713,26 @@
     .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
     .auth-error { display: none; color: var(--danger-text); background: var(--danger-bg); border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
     .auth-error.show { display: block; }
-    .auth-toggle { background: none; border: none; color: var(--primary); font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px; }
+    /* HIG: links usam --primary-text (no escuro o índigo puro tem só
+       3,27:1 sobre o card); alvo mínimo 44px de altura (era ~37px e
+       ~29px). */
+    .auth-toggle { background: none; border: none; color: var(--primary-text); font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
     .auth-toggle-row { text-align: center; margin-top: 8px; color: var(--text-secondary); font-size: 14px; }
-    .auth-link { background: none; border: none; color: var(--primary); font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px; }
+    .auth-link { background: none; border: none; color: var(--primary-text); font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px 8px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
     .auth-link:disabled { opacity: 0.5; cursor: not-allowed; }
     #verify-code { letter-spacing: 8px; font-size: 22px; text-align: center; font-weight: 700; }
     .verify-actions { display: flex; flex-direction: column; gap: 8px; align-items: center; margin-top: 12px; }
+
+    /* HIG Accessibility: respeitar "Reduzir movimento" do sistema —
+       animações e transições do app são desativadas. */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1013,7 +1088,8 @@
 
   <!-- Modal Exclusão -->
   <div class="modal-backdrop" id="delete-modal">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Excluir registro">
+      <button class="modal-close" id="btn-close-delete-modal" type="button" aria-label="Fechar">×</button>
       <h3>Excluir registro?</h3>
       <p>Tem certeza que deseja remover <strong id="delete-target-name"></strong> do SQLite?</p>
       <div class="modal-actions">
@@ -1026,7 +1102,8 @@
   <!-- Pré-visualização da importação: mostra a tabela formatada (como o
        csvtotable.com) antes de confirmar. Nada é importado até confirmar. -->
   <div class="modal-backdrop" id="import-preview-modal">
-    <div class="modal modal-wide">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-label="Pré-visualização da importação">
+      <button class="modal-close" id="btn-close-import-preview-modal" type="button" aria-label="Fechar">×</button>
       <h3>Pré-visualização da importação</h3>
       <p id="import-preview-resumo"></p>
       <p class="preview-delimitador" id="import-preview-delimitador"></p>
@@ -1094,6 +1171,9 @@
       const container = document.getElementById("toast-container");
       const toast = document.createElement("div");
       toast.className = "toast";
+      // HIG Accessibility: o leitor de tela anuncia o feedback — erro
+      // como alerta, sucesso como status.
+      toast.setAttribute("role", isError ? "alert" : "status");
       const iconColor = isError ? "#ef4444" : "#10b981";
       toast.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${iconColor}" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg><span>${escapeHTML(msg)}</span>`;
       container.appendChild(toast);
@@ -1280,13 +1360,13 @@
           const cfg = STATUS_CONFIG[r.status] || STATUS_CONFIG["Pendente"];
           return `
             <tr>
-              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="nome" title="Clique para editar">
+              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="nome" tabindex="0" title="Clique ou pressione Enter para editar">
                 <div class="client-name">${escapeHTML(r.nome)}</div>
                 <div class="client-date">${formatDate(r.createdAt)}</div>
               </td>
-              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="email" title="Clique para editar">${escapeHTML(r.email)}</td>
-              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="valor" title="Clique para editar"><strong>${formatBRL(r.valor)}</strong></td>
-              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="status" title="Clique para editar"><span class="badge ${cfg.badgeClass}"><span class="badge-dot"></span>${escapeHTML(r.status)}</span></td>
+              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="email" tabindex="0" title="Clique ou pressione Enter para editar">${escapeHTML(r.email)}</td>
+              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="valor" tabindex="0" title="Clique ou pressione Enter para editar"><strong>${formatBRL(r.valor)}</strong></td>
+              <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="status" tabindex="0" title="Clique ou pressione Enter para editar"><span class="badge ${cfg.badgeClass}"><span class="badge-dot"></span>${escapeHTML(r.status)}</span></td>
             </tr>
           `;
         })
@@ -1349,20 +1429,20 @@
             const cfg = STATUS_CONFIG[r.status] || STATUS_CONFIG["Pendente"];
             return `
               <tr>
-                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="nome" title="Clique para editar">
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="nome" tabindex="0" title="Clique ou pressione Enter para editar">
                   <div class="client-name">${escapeHTML(r.nome)}</div>
                   <div class="client-date">Cadastrado em ${formatDate(r.createdAt)}</div>
                 </td>
-                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="email" title="Clique para editar">${escapeHTML(r.email)}</td>
-                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="telefone" title="Clique para editar">${escapeHTML(r.telefone)}</td>
-                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="valor" title="Clique para editar"><strong>${formatBRL(r.valor)}</strong></td>
-                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="status" title="Clique para editar"><span class="badge ${cfg.badgeClass}"><span class="badge-dot"></span>${escapeHTML(r.status)}</span></td>
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="email" tabindex="0" title="Clique ou pressione Enter para editar">${escapeHTML(r.email)}</td>
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="telefone" tabindex="0" title="Clique ou pressione Enter para editar">${escapeHTML(r.telefone)}</td>
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="valor" tabindex="0" title="Clique ou pressione Enter para editar"><strong>${formatBRL(r.valor)}</strong></td>
+                <td class="cell-editable" data-edit-id="${r.id}" data-edit-field="status" tabindex="0" title="Clique ou pressione Enter para editar"><span class="badge ${cfg.badgeClass}"><span class="badge-dot"></span>${escapeHTML(r.status)}</span></td>
                 <td>
                   <div class="actions-cell">
-                    <button class="icon-btn" title="Editar" onclick="openEdit(${r.id})">
+                    <button class="icon-btn" title="Editar" aria-label="Editar registro" onclick="openEdit(${r.id})">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     </button>
-                    <button class="icon-btn delete" title="Excluir" onclick="askDelete(${r.id})">
+                    <button class="icon-btn delete" title="Excluir" aria-label="Excluir registro" onclick="askDelete(${r.id})">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                     </button>
                   </div>
@@ -1384,8 +1464,10 @@
     }
 
     // ---------------- Edição inline na tabela (estilo Excel) ----------------
-    // Um clique numa célula editável abre o editor; Enter ou sair da célula
-    // salva via PUT /api/registros/{id} (o mesmo endpoint do formulário);
+    // Um clique (ou Enter com a célula focada — as células têm tabindex e
+    // :focus-visible, HIG Accessibility) numa célula editável abre o
+    // editor; Enter ou sair da célula salva via PUT /api/registros/{id}
+    // (o mesmo endpoint do formulário);
     // Esc cancela e restaura o valor; Tab salva e abre a próxima célula
     // editável. ID e Data de Cadastro não são editáveis. O botão "Editar"
     // (formulário), "Excluir", paginação, busca e ordenação não mudam.
@@ -1564,6 +1646,19 @@
     document.getElementById("records-tbody").addEventListener("click", onTableCellClick);
     document.getElementById("recent-tbody").addEventListener("click", onTableCellClick);
 
+    // HIG Accessibility: a edição inline também funciona só com o teclado
+    // — a célula focada (tabindex) abre o editor com Enter ou Espaço,
+    // como alternativa ao clique/toque.
+    function onTableCellKeydown(e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const td = e.target.closest("td.cell-editable");
+      if (!td) return;
+      e.preventDefault();
+      startCellEdit(td);
+    }
+    document.getElementById("records-tbody").addEventListener("keydown", onTableCellKeydown);
+    document.getElementById("recent-tbody").addEventListener("keydown", onTableCellKeydown);
+
     function resetForm() {
       editingId = null;
       document.getElementById("record-form").reset();
@@ -1724,6 +1819,7 @@
     });
 
     document.getElementById("btn-cancel-import-preview").addEventListener("click", fecharPreviaImportacao);
+    document.getElementById("btn-close-import-preview-modal").addEventListener("click", fecharPreviaImportacao);
     document.getElementById("import-preview-modal").addEventListener("click", (e) => {
       if (e.target === e.currentTarget) fecharPreviaImportacao();
     });
@@ -1837,6 +1933,7 @@
     };
 
     document.getElementById("btn-cancel-delete").addEventListener("click", closeModal);
+    document.getElementById("btn-close-delete-modal").addEventListener("click", closeModal);
     document.getElementById("btn-confirm-delete").addEventListener("click", async () => {
       if (pendingDeleteId !== null) {
         try {
@@ -1877,7 +1974,13 @@
     fabMenu.addEventListener("click", toggleMenu);
     menuBackdrop.addEventListener("click", closeMenu);
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeMenu();
+      if (e.key === "Escape") {
+        closeMenu();
+        // Esc também dispensa os modais (o editor de célula trata o
+        // Escape dele com stopPropagation e não chega aqui).
+        closeModal();
+        fecharPreviaImportacao();
+      }
     });
     // Exportar fecha o menu ao escolher o item (o download já foi iniciado).
     document.getElementById("btn-export-csv").addEventListener("click", closeMenu);
