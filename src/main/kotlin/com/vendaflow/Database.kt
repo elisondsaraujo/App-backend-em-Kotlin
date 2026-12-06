@@ -678,4 +678,175 @@ object Database {
         val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
         return bom + csvString.toByteArray(Charsets.UTF_8)
     }
+
+    // ------------------------- Importação de CSV -------------------------
+
+    /** Um erro numa linha do arquivo importado (número da linha no arquivo). */
+    @Serializable
+    data class ErroImportacaoCsv(val linha: Int, val motivo: String)
+
+    /** Resultado de [importarCsvBytes]: importados, ignorados e os erros. */
+    @Serializable
+    data class ResultadoImportacaoCsv(
+        val importados: Int,
+        val ignorados: Int,
+        val erros: List<ErroImportacaoCsv>
+    )
+
+    /**
+     * O arquivo como um todo não pode ser importado (vazio, sem cabeçalho
+     * válido, acima do limite). [httpStatus] é 400 ou 413 e a rota devolve
+     * esse status com a mensagem.
+     */
+    class CsvImportInvalido(val httpStatus: Int, mensagem: String) : IllegalArgumentException(mensagem)
+
+    /** Máximo de linhas de dados por importação (acima disso, 413). */
+    const val MAX_IMPORT_LINHAS = 5000
+
+    /** Máximo de erros devolvidos na resposta (o total vai em `ignorados`). */
+    const val MAX_IMPORT_ERROS = 50
+
+    /**
+     * Importa registros do CSV no formato exato da exportação (mesmo que o
+     * Excel abre e salva): `;`, aspas duplas, BOM opcional, valores em
+     * pt-BR ("1.234,56") ou simples ("1234.56").
+     *
+     * - O cabeçalho é mapeado pelo nome da coluna (sem diferenciar
+     *   maiúsculas/minúsculas, com trim, em qualquer ordem). As colunas
+     *   `ID` e `Data de Cadastro`, quando presentes (arquivo exportado pelo
+     *   próprio app), são ignoradas: o registro ganha ID novo e data atual.
+     * - Cada linha passa por [Validacao.validar], as mesmas regras do
+     *   cadastro manual. Linhas inválidas são puladas e reportadas com o
+     *   número da linha no arquivo e o motivo; as válidas são importadas.
+     * - E-mail já cadastrado para o usuário — no banco ou repetido no
+     *   próprio arquivo — é erro da linha, não duplicata silenciosa: o
+     *   usuário decide o que fazer com a linha (editar, apagar ou importar
+     *   de outro jeito). A comparação ignora maiúsculas/minúsculas.
+     * - Todas as linhas são validadas antes de inserir qualquer uma; as
+     *   válidas entram numa única transação (se a inserção falhar, nada é
+     *   importado). Os registros pertencem ao [usuarioId], como na exportação.
+     */
+    fun importarCsvBytes(bytes: ByteArray, usuarioId: Long): ResultadoImportacaoCsv {
+        val linhas = CsvUtils.parseBytes(bytes)
+        if (linhas.isEmpty()) {
+            throw CsvImportInvalido(400, "O arquivo CSV está vazio.")
+        }
+        val cabecalho = linhas[0]
+        fun indiceDe(vararg nomes: String): Int? {
+            val normalizados = cabecalho.map { it.trim().lowercase() }
+            for (nome in nomes) {
+                val idx = normalizados.indexOf(nome)
+                if (idx >= 0) return idx
+            }
+            return null
+        }
+        val idxNome = indiceDe("nome")
+        val idxEmail = indiceDe("e-mail", "email")
+        val idxTelefone = indiceDe("telefone")
+        val idxValor = indiceDe("valor (r$)", "valor")
+        val idxStatus = indiceDe("status")
+        val faltando = listOf(
+            "Nome" to idxNome,
+            "E-mail" to idxEmail,
+            "Telefone" to idxTelefone,
+            "Valor (R$)" to idxValor,
+            "Status" to idxStatus
+        ).firstOrNull { it.second == null }
+        if (faltando != null) {
+            throw CsvImportInvalido(400, "Coluna obrigatória ausente: ${faltando.first}.")
+        }
+
+        val dados = linhas.drop(1)
+        if (dados.isEmpty()) {
+            throw CsvImportInvalido(400, "O arquivo não tem registros para importar.")
+        }
+        if (dados.size > MAX_IMPORT_LINHAS) {
+            throw CsvImportInvalido(
+                413,
+                "O arquivo tem mais de $MAX_IMPORT_LINHAS registros (máximo $MAX_IMPORT_LINHAS por importação)."
+            )
+        }
+
+        // E-mails que o usuário já tem, para não criar duplicata silenciosa.
+        val emailsExistentes = withConnection { conn ->
+            conn.prepareStatement("SELECT email FROM registros WHERE usuario_id = ?").use { ps ->
+                ps.setLong(1, usuarioId)
+                ps.executeQuery().use { rs ->
+                    val set = mutableSetOf<String>()
+                    while (rs.next()) set.add(rs.getString(1).lowercase())
+                    set
+                }
+            }
+        }
+        val emailsVistos = mutableSetOf<String>()
+
+        val validos = mutableListOf<RegistroInput>()
+        val erros = mutableListOf<ErroImportacaoCsv>()
+        fun celula(linha: List<String>, idx: Int): String =
+            if (idx < linha.size) linha[idx].trim() else ""
+
+        for ((i, linha) in dados.withIndex()) {
+            val numeroLinha = i + 2 // a linha 1 é o cabeçalho
+            val nome = celula(linha, idxNome!!)
+            val email = celula(linha, idxEmail!!)
+            val telefone = celula(linha, idxTelefone!!)
+            val valorTexto = celula(linha, idxValor!!)
+            val status = celula(linha, idxStatus!!)
+            val valor = CsvUtils.parseValor(valorTexto)
+            if (valor == null) {
+                erros.add(ErroImportacaoCsv(numeroLinha, "Valor inválido: \"$valorTexto\"."))
+                continue
+            }
+            val input = RegistroInput(nome, email, telefone, valor, status)
+            val erroValidacao = Validacao.validar(input)
+            if (erroValidacao != null) {
+                erros.add(ErroImportacaoCsv(numeroLinha, erroValidacao))
+                continue
+            }
+            val emailChave = email.lowercase()
+            if (emailChave in emailsExistentes || emailChave in emailsVistos) {
+                erros.add(ErroImportacaoCsv(numeroLinha, "E-mail já cadastrado: $email."))
+                continue
+            }
+            emailsVistos.add(emailChave)
+            validos.add(input)
+        }
+
+        // Só depois de validar tudo: insere os válidos numa única transação.
+        if (validos.isNotEmpty()) {
+            withConnection { conn ->
+                val antigoAutoCommit = conn.autoCommit
+                conn.autoCommit = false
+                try {
+                    val sql = "INSERT INTO registros (nome, email, telefone, valor, status, created_at, usuario_id) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                    conn.prepareStatement(sql).use { ps ->
+                        val agora = System.currentTimeMillis()
+                        for (input in validos) {
+                            ps.setString(1, input.nome.trim())
+                            ps.setString(2, input.email.trim())
+                            ps.setString(3, input.telefone.trim())
+                            ps.setDouble(4, input.valor)
+                            ps.setString(5, input.status)
+                            ps.setLong(6, agora)
+                            ps.setLong(7, usuarioId)
+                            ps.addBatch()
+                        }
+                        ps.executeBatch()
+                    }
+                    conn.commit()
+                } catch (e: Exception) {
+                    conn.rollback()
+                    throw e
+                } finally {
+                    conn.autoCommit = antigoAutoCommit
+                }
+            }
+        }
+
+        return ResultadoImportacaoCsv(
+            importados = validos.size,
+            ignorados = erros.size,
+            erros = erros.take(MAX_IMPORT_ERROS)
+        )
+    }
 }

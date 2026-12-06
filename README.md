@@ -173,6 +173,7 @@ RS256 com as chaves públicas da Apple, `iss`, `aud` e `exp`).
 | PUT | `/api/registros/{id}` | Atualiza um registro (exige login; só os próprios) |
 | DELETE | `/api/registros/{id}` | Exclui um registro (exige login; só os próprios) |
 | GET | `/api/exportar-csv` | Exporta todos os registros em CSV (exige login) |
+| POST | `/api/importar-csv` | Importa registros de um CSV (multipart, campo `arquivo`; exige login) |
 
 Toda rota `/api/*` (exceto `/health` e `/api/auth/*`) exige o header
 `Authorization: Bearer <token>` e responde 401 sem sessão válida. O
@@ -208,3 +209,30 @@ A resposta continua sendo o mesmo array JSON de antes, sem envelope. Os
 filtros `q`, `status` e `sort` (`recentes`, `maior-valor`, `menor-valor`,
 `nome-az`) continuam iguais. A exportação de CSV não é paginada e continua
 trazendo todos os registros.
+
+### Importação de CSV (POST /api/importar-csv)
+
+O formato é o mesmo da exportação — e o mesmo que o Excel abre e salva:
+separador `;`, células entre aspas duplas, BOM UTF-8, valores em pt-BR
+(`1.234,56`) e datas `dd/MM/yyyy`. Não há suporte a `.xlsx` (nem
+dependência nova): o CSV é o formato de planilha do app, e o Excel abre
+e salva CSV nesse mesmo formato.
+
+- O arquivo vai em `multipart/form-data`, campo `arquivo`, com no máximo
+  2 MB e 5000 linhas de dados (acima disso, 413). Arquivo vazio ou sem
+  linhas de dados responde 400.
+- O cabeçalho é mapeado pelo nome da coluna (qualquer ordem, sem
+  diferenciar maiúsculas/minúsculas). Colunas obrigatórias: `Nome`,
+  `E-mail`, `Telefone`, `Valor (R$)` e `Status` (coluna faltando responde
+  400 nomeando a coluna). `ID` e `Data de Cadastro`, quando presentes
+  (arquivo exportado pelo próprio app), são ignoradas: o registro ganha
+  ID novo e data atual.
+- Cada linha passa pelas mesmas regras do cadastro manual. Linhas
+  inválidas são puladas e reportadas; as válidas são importadas numa
+  única transação (se a inserção falhar, nada é importado). E-mail já
+  cadastrado para o usuário — no banco ou repetido no próprio arquivo —
+  é erro da linha, não duplicata silenciosa.
+- Resposta: `{ "importados": N, "ignorados": M, "erros": [{ "linha": N,
+  "motivo": "..." }] }` (no máximo os primeiros 50 erros; o total de
+  ignorados vai em `ignorados`). No menu, o item "Importar CSV" fica ao
+  lado de "Exportar CSV" e mostra o resumo e os erros na tela.
