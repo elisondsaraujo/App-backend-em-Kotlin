@@ -54,7 +54,7 @@ gradle test
 ## Configuração
 
 - `PORT` (padrão `8080`)
-- `DB_PATH` (padrão `vendaflow.db`): aponte para um volume para persistir os dados no Railway.
+- `DB_PATH` (padrão `vendi.db`): aponte para um volume para persistir os dados no Railway.
 - `APP_BASE_URL` (opcional): URL pública do app, ex.: `https://app-backend-em-kotlin-production.up.railway.app`. Usada nas URIs de redirecionamento do Google/Apple. Sem ela, o padrão é `http://localhost:$PORT`.
 - `GET /health` para healthcheck. Responde `{"status": "ok"}`.
 
